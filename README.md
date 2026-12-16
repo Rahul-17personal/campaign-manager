@@ -1,1 +1,171 @@
-# campaign-manager
+# Campaign Manager
+
+A Salesforce-permission-aware campaign discovery workspace built with Next.js, TypeScript, PostgreSQL, and Prisma. The current foundation focuses on Salesforce user login, audience filters, and recent activity calculations. Email, Orum calling, Salesforce Campaign write-back, and Reply.io are later phases.
+
+## Project structure
+
+```text
+src/
+  app/
+    api/auth/salesforce/       # Salesforce OAuth + PKCE callback
+    api/campaigns/parse/       # Claude prompt extraction (strict JSON)
+    api/accounts/              # Salesforce account/contact search
+    dashboard/                 # Authenticated workspace
+  components/
+    campaign-workspace.tsx     # Discovery UI
+  lib/
+    auth/                      # Signed session + user guard
+    ai/                        # Claude prompt parser
+    campaigns/                 # Validated filter schema
+    salesforce/                # REST client, field map, queries, engagement
+    security/                  # Token encryption + rate limiter
+prisma/
+  schema.prisma                # User, Campaign, CampaignContact, EmailSendLog, AuditLog
+```
+
+## Current implementation
+
+- Salesforce Web Server OAuth authorization-code flow with PKCE S256, state validation, an HTTP-only signed session cookie, and per-user Salesforce identity.
+- Access and refresh tokens encrypted with AES-256-GCM before storage.
+- Every discovery API request uses the signed-in user's Salesforce token, so Salesforce object/field access is respected.
+- Natural-language campaign intent can be parsed by Claude into a Zod-validated object. Claude never generates SOQL.
+- Query field names come from server-side environment field mappings and are checked against a Salesforce API-name allowlist. Values are escaped before SOQL serialization.
+- Accounts and Contacts are returned from Salesforce in pages, with contact engagement calculated from Tasks and EmailMessage over a configurable lookback.
+- Email opt-out and Do Not Call flags are shown and counted. The UI includes engagement tabs and manual filters.
+- A PostgreSQL/Prisma data model is in place for future campaign operations.
+
+## Salesforce field mappings to confirm
+
+The defaults are standard Salesforce fields. Configure custom mappings in `.env` only after checking the API names in your org.
+
+| Purpose | Default API field | Configuration |
+|---|---|---|
+| Account team | Not configured | `SF_ACCOUNT_TEAM_FIELD` |
+| Account campaign type | Not configured | `SF_ACCOUNT_CAMPAIGN_TYPE_FIELD` |
+| Account industry | `Industry` | `SF_ACCOUNT_INDUSTRY_FIELD` |
+| Account region/country | `BillingCountry` | `SF_ACCOUNT_REGION_FIELD` |
+| Account state | `BillingState` | `SF_ACCOUNT_STATE_FIELD` |
+| Account owner | `OwnerId` | `SF_ACCOUNT_OWNER_FIELD` |
+| Contact parent Account | `AccountId` | `SF_CONTACT_ACCOUNT_FIELD` |
+| Contact email / phone | `Email` / `Phone` | `SF_CONTACT_EMAIL_FIELD` / `SF_CONTACT_PHONE_FIELD` |
+| Email opt-out / Do Not Call | `HasOptedOutOfEmail` / `DoNotCall` | `SF_CONTACT_OPT_OUT_FIELD` / `SF_CONTACT_DO_NOT_CALL_FIELD` |
+
+**Important:** The current first pass assumes region values longer than two characters are countries and two-character values are states. For production, supply the exact region-to-country/state map and the actual team/campaign-type model (Account fields, Account owner, or another relation). Team and campaign type filters are intentionally not applied if their field mapping is unset.
+
+## Prerequisites
+
+- Node.js 20.9+
+- PostgreSQL 15+
+- A Salesforce Connected App / External Client App configured for OAuth Web Server flow and PKCE.
+- Anthropic API key for natural-language parsing (optional; filters can be edited manually).
+
+## Local setup
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Start PostgreSQL:
+
+   ```bash
+   docker compose up -d postgres
+   ```
+
+3. Copy environment template and configure secrets:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Generate secrets (the encryption key must be 32 random bytes, base64 encoded):
+
+   ```bash
+   openssl rand -base64 32
+   openssl rand -hex 32
+   ```
+
+   Put the base64 output in `TOKEN_ENCRYPTION_KEY`; use a separate random value for `AUTH_SESSION_SECRET`. Never commit the real `.env`.
+
+4. Set `DATABASE_URL`, Salesforce Connected App settings, redirect URI, and optionally `ANTHROPIC_API_KEY`. The Salesforce redirect URI must exactly match:
+
+   ```
+   http://localhost:3000/api/auth/salesforce/callback
+   ```
+
+5. Generate and apply the initial schema:
+
+   ```bash
+   npx prisma generate
+   npx prisma migrate dev --name init
+   ```
+
+6. Start Next.js:
+
+   ```bash
+   npm run dev
+   ```
+
+7. Open http://localhost:3000 and choose **Continue with Salesforce**.
+
+## Salesforce Connected App setup
+
+In Salesforce Setup, create or configure a Connected App / External Client App with OAuth enabled.
+
+- Enable OAuth Web Server flow / Authorization Code grant.
+- Enable PKCE (S256) and require the verifier for the authorization-code exchange.
+- Add the exact callback URL above.
+- Add API access and refresh-token/offline access scopes. The default is `api refresh_token openid profile email`; adjust to org policy.
+- Use the Connected App client ID as `SALESFORCE_CLIENT_ID`.
+- Set a client secret only if your app is configured to require it; PKCE is still used.
+- Use `https://login.salesforce.com` for production or `https://test.salesforce.com` for a sandbox.
+- Ensure users have relevant Account, Contact, Task, and EmailMessage permissions and field-level security.
+
+The integration deliberately does not use a shared Salesforce integration user: calls execute with each user's OAuth access token.
+
+## Claude setup
+
+Set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`. The key is read only by server-side code. Claude is asked for the filter schema only; Zod validates the result. The SOQL builder is separate.
+
+## Tests
+
+Run:
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+```
+
+The current unit test covers Email, Call, and other Tasks, EmailMessage engagement, and empty input. Acceptance tests for the rollout:
+
+| Test | Expected outcome |
+|---|---|
+| 50 emails/user/calendar day | The 51st send is refused server-side; counts are isolated per user and local calendar date. |
+| 50 contacts/send | Selecting 51 contacts is rejected by the server even if the client is bypassed. |
+| Engagement lookback | Only Task and EmailMessage records in the selected lookback window contribute. |
+| Salesforce Campaign owner | Salesforce Campaign OwnerId equals the authenticated Salesforce User Id. |
+| Salesforce permissions | A user cannot view records or fields unavailable to their Salesforce user. |
+| OAuth state / PKCE | Invalid state or missing verifier fails; tokens are never exposed to browser code. |
+
+## Roadmap
+
+1. **Phase 1 (current):** Salesforce login, filters, account/contact discovery, engagement calculation.
+2. **Phase 2:** Save app campaigns, campaign-member sync and Salesforce idempotency/retries.
+3. **Phase 3:** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
+4. **Phase 4:** Orum adapter, dial-list integration, and per-contact outcomes once API docs/credentials are supplied.
+5. **Phase 5:** Optional Reply.io sequence integration behind a disabled feature flag.
+6. **Production hardening:** Redis-backed rate limits, background send queue, observability, AWS deployment configuration, and security review.
+
+## Known limitations in this initial foundation
+
+- Salesforce contact retrieval is capped to 5,000 records per account result page; account pagination is supported by the API offset.
+- EmailMessage query currently uses `RelatedToId`; verify how your Salesforce org relates EmailMessage to Contact. Some orgs use activity relations or address fields.
+- Rate limiter is an in-memory development guard, not a multi-instance production limiter. Use Redis or another shared store for AWS.
+- Refresh-token rotation, revocation, and expiry must be verified against Connected App policies before production use.
+- Run the typecheck and test suite in your development environment after installing dependencies and applying the migration.
+
+## AWS deployment notes
+
+A suitable AWS deployment is Next.js on ECS/Fargate or App Runner with an RDS PostgreSQL database. Put credentials in AWS Secrets Manager, enforce HTTPS, restrict database networking, configure a persistent encryption key, and use a shared rate-limit/queue service for multi-instance operation. Do not expose server environment variables with a `NEXT_PUBLIC_` prefix.
