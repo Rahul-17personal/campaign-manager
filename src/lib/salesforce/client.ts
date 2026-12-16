@@ -8,7 +8,7 @@ type QueryResponse<T> = { records: T[]; totalSize: number; done: boolean; nextRe
 
 export class SalesforceClient {
   private accessToken: string;
-  private constructor(private readonly instanceUrl: string, accessToken: string, private readonly userId: string) {
+  private constructor(private readonly instanceUrl: string, accessToken: string) {
     this.accessToken = accessToken;
   }
 
@@ -24,16 +24,19 @@ export class SalesforceClient {
         where: { id: userId },
         data: {
           salesforceAccessToken: encryptSecret(token),
-          salesforceTokenExpiry: refreshed.issued_at ? new Date(Number(refreshed.issued_at)) : null,
           ...(refreshed.refresh_token ? { salesforceRefreshToken: encryptSecret(refreshed.refresh_token) } : {}),
         },
       });
     }
-    return new SalesforceClient(user.salesforceInstanceUrl, token, userId);
+    return new SalesforceClient(user.salesforceInstanceUrl, token);
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await fetch(new URL(path, this.instanceUrl), {
+    // Salesforce nextRecordsUrl is returned by Salesforce; reject paths outside the
+    // authenticated org origin so a compromised response cannot exfiltrate OAuth tokens.
+    const url = new URL(path, this.instanceUrl);
+    if (url.origin !== new URL(this.instanceUrl).origin) throw new Error("Unexpected Salesforce pagination URL.");
+    const response = await fetch(url, {
       ...init,
       headers: { Authorization: `Bearer ${this.accessToken}`, "Content-Type": "application/json", ...init.headers },
       cache: "no-store",
