@@ -1,0 +1,166 @@
+ "use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
+
+type Filters = { team: string; campaignType: string; regions: string[]; industries: string[]; lookbackDays: number };
+type Contact = {
+  id: string; accountId: string; name: string; firstName: string; lastName: string;
+  email: string; phone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
+  engaged: boolean; engagement: {
+    emailEngaged: boolean; lastEmailAt: string | null; callEngaged: boolean; lastCallAt: string | null;
+    taskEngaged: boolean; lastTaskAt: string | null;
+  };
+};
+type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
+type SearchResponse = {
+  accounts: Account[]; contacts: Contact[]; totalSize: number; nextOffset: number | null;
+  summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
+};
+
+const initialFilters: Filters = { team: "", campaignType: "", regions: [], industries: [], lookbackDays: 90 };
+const regions = ["United States", "Canada", "United Kingdom", "Germany", "France", "Netherlands", "India", "Australia", "Singapore"];
+const industries = ["Technology", "Financial Services", "Healthcare", "Manufacturing", "Telecommunications", "Retail", "Education", "Professional Services"];
+
+export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
+  const router = useRouter();
+  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [prompt, setPrompt] = useState("");
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<SearchResponse | null>(null);
+  const [tab, setTab] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
+
+  const visibleContacts = useMemo(() => {
+    let items = result?.contacts ?? [];
+    if (tab === "email") items = items.filter((c) => c.engagement.emailEngaged);
+    if (tab === "call") items = items.filter((c) => c.engagement.callEngaged);
+    if (tab === "task") items = items.filter((c) => c.engagement.taskEngaged);
+    if (tab === "not") items = items.filter((c) => !c.engaged);
+    if (tab === "email-eligible") items = items.filter((c) => !c.hasOptedOutOfEmail);
+    if (tab === "call-eligible") items = items.filter((c) => !c.doNotCall);
+    const term = search.toLowerCase().trim();
+    if (term) items = items.filter((c) => [c.name, c.email, c.phone, c.title].some((v) => v.toLowerCase().includes(term)));
+    return items;
+  }, [result, tab, search]);
+
+  function toggleValue(key: "regions" | "industries", value: string) {
+    setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
+  }
+  async function parsePrompt() {
+    if (!prompt.trim()) return;
+    setLoadingAi(true); setError("");
+    try {
+      const response = await fetch("/api/campaigns/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not interpret that request.");
+      setFilters({ ...initialFilters, ...data.filters });
+      setNotice("AI suggestions are ready. Review the filters, then find accounts.");
+    } catch (e) { setError(e instanceof Error ? e.message : "AI parsing failed."); }
+    finally { setLoadingAi(false); }
+  }
+  async function find() {
+    setLoading(true); setError(""); setNotice(""); setSelected([]);
+    try {
+      const params = new URLSearchParams({ team: filters.team, campaignType: filters.campaignType, lookbackDays: String(filters.lookbackDays) });
+      filters.regions.forEach((v) => params.append("region", v));
+      filters.industries.forEach((v) => params.append("industry", v));
+      const response = await fetch("/api/accounts?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Salesforce search failed.");
+      setResult(data);
+      setNotice("Salesforce results loaded using your permissions.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Search failed."); }
+    finally { setLoading(false); }
+  }
+  function toggleContact(id: string) {
+    setSelected((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
+  }
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/");
+    router.refresh();
+  }
+
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <div className="side-brand"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></div>
+      <div className="workspace-label">WORKSPACE</div>
+      <a className="nav-link active"><Search size={17} /> Discover contacts</a>
+      <a className="nav-link disabled"><Mail size={17} /> Email campaigns <span className="soon">Soon</span></a>
+      <a className="nav-link disabled"><Phone size={17} /> Calling campaigns <span className="soon">Soon</span></a>
+      <div className="sidebar-bottom">
+        <div className="help-link"><CircleHelp size={16} /> Help & setup</div>
+        <div className="user-chip"><div className="avatar">{username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{username}</strong><small>Salesforce connected</small></div><button className="logout" onClick={logout} title="Sign out"><ArrowRight size={15} /></button></div>
+      </div>
+    </aside>
+    <section className="main-area">
+      <header className="topbar"><div><span className="breadcrumb">Workspace</span><span className="crumb-divider">/</span><strong>Discover contacts</strong></div><div className="top-user"><span className="connection-dot" /> Salesforce connected <span className="top-divider" /> <span className="sf-user">{salesforceUserId.slice(-5)}</span></div></header>
+      <div className="content-wrap">
+        <div className="page-heading"><div><p className="eyebrow">CAMPAIGN INTELLIGENCE</p><h1>Discover your next customers</h1><p className="subtitle">Find the right accounts and contacts, backed by real Salesforce engagement data.</p></div><div className="step-indicator"><span className="step-active">01</span><span className="step-line" /><span>02</span><span className="step-line" /><span>03</span></div></div>
+
+        <section className="prompt-card">
+          <div className="prompt-header"><div className="prompt-icon"><Sparkles size={18} /></div><div><h2>Describe your ideal audience</h2><p>Use everyday language. AI will suggest filters for you to review.</p></div><span className="ai-label">AI ASSISTED</span></div>
+          <div className="prompt-entry"><textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. Digital team, AI campaign, target technology companies in the US and Europe..." rows={2} /><button className="ai-button" onClick={parsePrompt} disabled={loadingAi || !prompt.trim()}>{loadingAi ? <RefreshCw className="spin" size={16} /> : <Sparkles size={16} />}{loadingAi ? "Interpreting" : "Suggest filters"}</button></div>
+          <div className="prompt-foot"><span>Try: <button onClick={() => setPrompt("Technology accounts in United States and United Kingdom, AI campaign, last 90 days")}>Technology in US & UK</button></span><span>Claude never generates Salesforce queries.</span></div>
+        </section>
+
+        <section className="filter-card">
+          <div className="section-title"><div><div className="section-kicker"><Filter size={14} /> SEARCH CRITERIA</div><h2>Refine your audience</h2></div><button className="text-button" onClick={() => { setFilters(initialFilters); setResult(null); setSelected([]); }}>Reset filters</button></div>
+          <div className="field-grid">
+            <label className="field"><span>Sales team</span><input value={filters.team} onChange={(e) => setFilters({ ...filters, team: e.target.value })} placeholder="Any team" /></label>
+            <label className="field"><span>Campaign type</span><input value={filters.campaignType} onChange={(e) => setFilters({ ...filters, campaignType: e.target.value })} placeholder="e.g. AI, Digital" /></label>
+            <label className="field"><span>Engagement lookback</span><select value={filters.lookbackDays} onChange={(e) => setFilters({ ...filters, lookbackDays: Number(e.target.value) })}><option value={30}>Last 30 days</option><option value={60}>Last 60 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option></select><ChevronDown className="select-chevron" size={14} /></label>
+          </div>
+          <div className="multi-grid">
+            <div className="multi-field"><span>Target regions</span><div className="chip-list">{regions.map((r) => <button key={r} onClick={() => toggleValue("regions", r)} className={"choice-chip " + (filters.regions.includes(r) ? "chosen" : "")}>{filters.regions.includes(r) && <Check size={12} />}{r}</button>)}</div></div>
+            <div className="multi-field"><span>Industries</span><div className="chip-list">{industries.map((r) => <button key={r} onClick={() => toggleValue("industries", r)} className={"choice-chip " + (filters.industries.includes(r) ? "chosen" : "")}>{filters.industries.includes(r) && <Check size={12} />}{r}</button>)}</div></div>
+          </div>
+          <div className="filter-actions"><p>Review your filters before querying Salesforce.</p><button className="primary-button" disabled={loading} onClick={find}>{loading ? <RefreshCw size={16} className="spin" /> : <Search size={16} />}{loading ? "Finding accounts..." : "Find accounts"}<ArrowRight size={16} /></button></div>
+        </section>
+
+        {error && <div className="alert error"><X size={16} />{error}</div>}
+        {notice && <div className="alert success"><Check size={16} />{notice}</div>}
+
+        {result && <>
+          <section className="metrics-grid">
+            <Metric label="Contacts found" value={result.summary.totalContacts} icon={<Users size={17} />} note={result.totalSize + " accounts in result page"} />
+            <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note="Any activity in lookback" />
+            <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note="No recorded activity" />
+            <Metric label="Email activity" value={result.summary.emailEngaged} icon={<Mail size={17} />} note="Tasks or EmailMessage" />
+            <Metric label="Call activity" value={result.summary.callEngaged} icon={<Phone size={17} />} note="Logged calls" />
+            <Metric label="Other tasks" value={result.summary.taskEngaged} icon={<Check size={17} />} note="Tasks excluding email/call" />
+          </section>
+          <section className="results-card">
+            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts · {result.contacts.length} contacts in this page</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
+            <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
+            <div className="exclusion-note"><span>Excluded from email: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
+            <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id)))} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
+              {visibleContacts.map((contact) => {
+                const account = result.accounts.find((a) => a.id === contact.accountId);
+                return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.phone || "—"}</span>{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
+              })}
+              {!visibleContacts.length && <tr><td colSpan={7} className="empty-state">No contacts match this view. Try another filter.</td></tr>}
+            </tbody></table></div>
+            <div className="table-footer"><span>{visibleContacts.length} contacts shown · {selected.length} selected</span><span>Salesforce records remain permission-scoped to your login.</span></div>
+          </section>
+        </>}
+        <footer className="page-footer"><span>Campaign Manager · Discovery workspace</span><span>Salesforce permissions respected · Tokens encrypted at rest</span></footer>
+      </div>
+    </section>
+  </main>;
+}
+
+function Metric({ label, value, icon, note }: { label: string; value: number; icon: React.ReactNode; note: string }) {
+  return <div className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value.toLocaleString()}</strong><small>{note}</small></div>;
+}
+function Engagement({ contact }: { contact: Contact }) {
+  if (!contact.engaged) return <span className="status-badge neutral">Not engaged</span>;
+  const latest = [contact.engagement.lastEmailAt, contact.engagement.lastCallAt, contact.engagement.lastTaskAt].filter(Boolean).sort().reverse()[0];
+  return <span className="status-badge engaged"><span /> Engaged <small>{latest ? new Date(latest).toLocaleDateString() : ""}</small></span>;
+}
