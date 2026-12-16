@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignChannel {
+  EMAIL
+  CALL
+  REPLY_IO
+}
+
+enum CampaignStatus {
+  DRAFT
+  READY
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum ContactCampaignStatus {
+  SELECTED
+  QUEUED
+  SENT
+  FAILED
+  ADDED_TO_DIALER
+  RESPONDED
+  SKIPPED
+}
+
+enum ActivityChannel {
+  EMAIL
+  CALL
+  TASK
+}
+
+model User {
+  id                    String           @id @default(cuid())
+  salesforceUserId      String           @unique
+  salesforceOrgId       String?
+  salesforceUsername    String?
+  salesforceInstanceUrl String
+  salesforceAccessToken String
+  salesforceRefreshToken String?
+  salesforceTokenExpiry DateTime?
+  salesforceScopes      String[]
+  timezone              String           @default("Asia/Kolkata")
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  campaigns             Campaign[]
+  emailSendLogs         EmailSendLog[]
+  auditLogs             AuditLog[]
+}
+
+model Campaign {
+  id                    String          @id @default(cuid())
+  userId                String
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ownerSalesforceUserId String
+  salesforceCampaignId  String?
+  name                  String
+  team                  String?
+  campaignType          String?
+  regions               String[]
+  industries            String[]
+  lookbackDays          Int             @default(90)
+  status                CampaignStatus  @default(DRAFT)
+  startDate             DateTime?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  contacts              CampaignContact[]
+  auditLogs             AuditLog[]
+
+  @@unique([userId, salesforceCampaignId])
+  @@index([userId, createdAt])
+}
+
+model CampaignContact {
+  id                    String                @id @default(cuid())
+  campaignId            String
+  campaign              Campaign              @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  salesforceContactId   String
+  salesforceAccountId   String?
+  email                 String?
+  phone                 String?
+  firstName             String?
+  lastName              String?
+  status                ContactCampaignStatus @default(SELECTED)
+  channel               CampaignChannel
+  emailEngaged          Boolean               @default(false)
+  lastEmailActivityAt   DateTime?
+  callEngaged           Boolean               @default(false)
+  lastCallActivityAt    DateTime?
+  taskEngaged           Boolean               @default(false)
+  lastTaskActivityAt    DateTime?
+  sentAt                DateTime?
+  failureReason         String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@unique([campaignId, salesforceContactId])
+  @@index([campaignId, status])
+  @@index([salesforceContactId])
+}
+
+model EmailSendLog {
+  id                  String   @id @default(cuid())
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  localDate           String
+  timezone            String
+  contactSalesforceId String
+  messageId           String?
+  subject             String?
+  status              String
+  failureReason       String?
+  sentAt              DateTime?
+  createdAt           DateTime @default(now())
+
+  @@index([userId, localDate, status])
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  campaignId  String?
+  campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([campaignId, createdAt])
+}
