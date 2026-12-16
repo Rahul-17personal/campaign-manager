@@ -1,0 +1,23 @@
+name: Campaign Manager CI
+
+on:
+  push:
+    branches: ["main", "phase1/**"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install
+      - run: npx prisma validate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/campaign_manager?schema=public
+      - run: npm run typecheck
+      - run: npm test
