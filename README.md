@@ -140,6 +140,15 @@ The integration deliberately does not use a shared Salesforce integration user: 
 
 Set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`. The key is read only by server-side code. Claude is asked for the filter schema only; Zod validates the result. The SOQL builder is separate.
 
+## Two-stage Account-first discovery
+
+The discovery workspace has two selection stages:
+
+1. **Matching Accounts:** `GET /api/accounts/overview` runs the validated Account filters against the signed-in Salesforce user's visible Accounts. It returns 10 Accounts per page and displays the overall matching Account count. A background analytics job processes all Contacts belonging to those 10 Accounts and fills in per-Account total, engaged, and not-engaged Contact counts. Load more advances the Account query locator by another 10 Accounts.
+2. **Contacts in selected Accounts:** the user selects up to 50 Accounts and chooses Next. `GET /api/accounts?accountId=...` revalidates every Account ID using the same user's Salesforce access, then queries all Contacts attached to those Accounts. The existing full-audience engagement job calculates the selected-Account Contact totals while the contact table itself remains paginated at 100 rows.
+
+Account overview, Contact-table, and background-metrics Salesforce query locators use separate cursor scopes and are bound to the authenticated app user. Per-Account metrics are calculated over all Contacts in each displayed Account, not only Contacts loaded into the browser table.
+
 ## Full-audience engagement KPIs
 
 The dashboard starts a separate server-side analytics job after an audience search. It uses its own Salesforce Contact query locator, independent of the table's 100-record pagination. The job processes the complete matching Contact set in 500-Contact batches and runs grouped Task / EmailMessageRelation queries for each batch. The UI polls the authenticated job-status endpoint and displays progress; KPI cards remain in a calculating state until the entire audience is processed. Loading more table rows does not change the completed KPI totals.
