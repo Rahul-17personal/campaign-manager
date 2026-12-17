@@ -6,6 +6,7 @@ import { SalesforceClient } from "@/lib/salesforce/client";
 import { prepareContactSearch, mapContactSearchRecords, type ContactSearchRecord } from "@/lib/salesforce/accounts";
 import { createContactSearchCursor, readContactSearchCursor, type ContactSearchPage } from "@/lib/salesforce/contact-search-cursor";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
+import { startAudienceMetricsJob } from "@/lib/salesforce/audience-metrics";
 import { log } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
     let page: ContactSearchPage<ContactSearchRecord>;
     let warnings: string[] = [];
     let totalAccounts: number | null = null;
+    let metricsJobId: string | null = null;
     let fields: Awaited<ReturnType<typeof prepareContactSearch>>["fields"];
 
     if (cursorId) {
@@ -72,6 +74,16 @@ export async function GET(request: NextRequest) {
       const firstPage = await client.query<ContactSearchRecord>(prepared.soql);
       const accountCountResult = await client.queryAggregate<{ accountCount: number }>(prepared.accountCountSoql);
       totalAccounts = Number(accountCountResult.records[0]?.accountCount ?? 0);
+
+      // Metrics run over a separate Salesforce query locator and never depend on
+      // which contact pages the user has loaded into the table.
+      metricsJobId = startAudienceMetricsJob({
+        userId: auth.user.id,
+        client,
+        contactSoql: prepared.soql,
+        lookbackDays,
+        totalContacts: firstPage.totalSize,
+      });
       page = await createContactSearchCursor(auth.user.id, firstPage, client);
     }
 
@@ -103,6 +115,7 @@ export async function GET(request: NextRequest) {
       contacts,
       totalSize: page.totalSize,
       ...(totalAccounts !== null ? { totalAccounts } : {}),
+      ...(metricsJobId ? { metricsJobId, metricsStatus: "queued", metricsProcessed: 0, metricsTotal: page.totalSize } : {}),
       loadedCount: contacts.length,
       nextCursor: page.nextCursor,
       warnings,
