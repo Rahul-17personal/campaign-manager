@@ -80,3 +80,22 @@
 .metrics-progress-track i{display:block;height:100%;border-radius:99px;background:#315eea;transition:width .25s ease}
 .metric-card>strong{font-size:clamp(15px,1.55vw,23px)}
 @media(max-width:1150px){.metric-card>small{white-space:normal;line-height:1.35}}
+
+
+.account-selection-card{margin:18px 0}
+.account-overview-total{display:grid;justify-items:end;gap:3px;min-width:70px}
+.account-overview-total strong{font:800 25px Manrope;letter-spacing:-.8px;color:#315eea}
+.account-overview-total small{font-size:9px;color:#98a2b2}
+.account-metrics-progress{margin:0 18px 12px}
+.account-selection-table{min-width:980px}
+.account-selection-table th{white-space:nowrap}
+.account-selection-table td{height:52px;vertical-align:middle}
+.account-selection-table tr.account-row-selected{background:#f5f7ff}
+.account-selection-table tr.account-row-selected td:first-child{box-shadow:inset 3px 0 #315eea}
+.account-count{font:700 11px Manrope;color:#37465f}
+.account-engaged-count{font-size:11px;font-weight:700;color:#16835d}
+.account-not-engaged-count{font-size:11px;font-weight:700;color:#6f7b8e}
+.account-selection-footer{border-top:1px solid #f0f2f6;padding:13px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;color:#8b96a8;font-size:9px}
+.account-selection-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px}
+.account-selection-actions .primary-button{font-size:10px;padding:10px 14px;white-space:nowrap}
+@media(max-width:760px){.account-selection-footer{align-items:stretch;flex-direction:column}.account-selection-actions{align-items:stretch;flex-direction:column}.account-selection-actions button{width:100%}.account-overview-total{justify-items:start}}
