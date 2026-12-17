@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser } from "@/lib/auth/api-user";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
-import { SalesforceClient } from "@/lib/salesforce/client";
+import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { prepareContactSearch, mapContactSearchRecords, type ContactSearchRecord } from "@/lib/salesforce/accounts";
 import { createContactSearchCursor, readContactSearchCursor, type ContactSearchPage } from "@/lib/salesforce/contact-search-cursor";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
