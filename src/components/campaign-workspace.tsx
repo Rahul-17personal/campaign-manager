@@ -19,6 +19,25 @@ type AccountOverviewRow = {
   id: string; name: string; industry: string; region: string; state: string;
   totalContacts: number | null; engagedContacts: number | null; notEngagedContacts: number | null;
 };
+type AccountListFilters = {
+  search: string;
+  industry: string;
+  region: string;
+  minContacts: string;
+  maxContacts: string;
+  minEngaged: string;
+  maxEngaged: string;
+  minNotEngaged: string;
+  maxNotEngaged: string;
+  sortBy: "name" | "contacts-desc" | "contacts-asc" | "engaged-desc" | "engaged-asc" | "not-engaged-desc" | "not-engaged-asc";
+};
+const initialAccountListFilters: AccountListFilters = {
+  search: "", industry: "", region: "",
+  minContacts: "", maxContacts: "",
+  minEngaged: "", maxEngaged: "",
+  minNotEngaged: "", maxNotEngaged: "",
+  sortBy: "name",
+};
 type AccountOverviewSummary = {
   totalContacts: number;
   engaged: number;
@@ -76,6 +95,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [stage, setStage] = useState<"filters" | "accounts" | "contacts">("filters");
   const [accountOverview, setAccountOverview] = useState<AccountOverviewResponse | null>(null);
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
+  const [accountListFilters, setAccountListFilters] = useState<AccountListFilters>(initialAccountListFilters);
   const [loadingAccountMore, setLoadingAccountMore] = useState(false);
   const [loadingNext, setLoadingNext] = useState(false);
   const [tab, setTab] = useState("all");
@@ -95,6 +115,43 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     if (term) items = items.filter((c) => [c.name, c.email, c.phone, c.title].some((v) => v.toLowerCase().includes(term)));
     return items;
   }, [result, tab, search]);
+
+  const visibleAccounts = useMemo(() => {
+    const accounts = accountOverview?.accounts ?? [];
+    const term = accountListFilters.search.trim().toLowerCase();
+
+    const inRange = (value: number | null, minText: string, maxText: string) => {
+      if (value === null) return !minText && !maxText;
+      const min = minText.trim() === "" ? null : Number(minText);
+      const max = maxText.trim() === "" ? null : Number(maxText);
+      if (min !== null && Number.isFinite(min) && value < min) return false;
+      if (max !== null && Number.isFinite(max) && value > max) return false;
+      return true;
+    };
+
+    const filtered = accounts.filter((account) => {
+      const accountRegion = [account.region, account.state].filter(Boolean).join(", ");
+      if (term && ![account.name, account.industry, accountRegion].some((value) => value.toLowerCase().includes(term))) return false;
+      if (accountListFilters.industry && account.industry !== accountListFilters.industry) return false;
+      if (accountListFilters.region && accountRegion !== accountListFilters.region) return false;
+      if (!inRange(account.totalContacts, accountListFilters.minContacts, accountListFilters.maxContacts)) return false;
+      if (!inRange(account.engagedContacts, accountListFilters.minEngaged, accountListFilters.maxEngaged)) return false;
+      if (!inRange(account.notEngagedContacts, accountListFilters.minNotEngaged, accountListFilters.maxNotEngaged)) return false;
+      return true;
+    });
+
+    const valueForSort = (account: AccountOverviewRow) => {
+      if (accountListFilters.sortBy.startsWith("contacts")) return account.totalContacts ?? -1;
+      if (accountListFilters.sortBy.startsWith("engaged")) return account.engagedContacts ?? -1;
+      if (accountListFilters.sortBy.startsWith("not-engaged")) return account.notEngagedContacts ?? -1;
+      return 0;
+    };
+    return [...filtered].sort((a, b) => {
+      if (accountListFilters.sortBy === "name") return a.name.localeCompare(b.name);
+      const diff = valueForSort(b) - valueForSort(a);
+      return accountListFilters.sortBy.endsWith("asc") ? -diff : diff;
+    });
+  }, [accountOverview?.accounts, accountListFilters]);
 
   useEffect(() => {
     const jobId = result?.metricsJobId;
@@ -306,7 +363,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   }
 
   function toggleVisibleAccounts(checked: boolean) {
-    const visibleIds = accountOverview?.accounts.map((account) => account.id) ?? [];
+    const visibleIds = visibleAccounts.map((account) => account.id);
     if (checked && new Set([...selectedAccountIds, ...visibleIds]).size > 50) {
       setError("You can select up to 50 Accounts for one contact discovery batch. Select fewer Accounts or deselect some first.");
       return;
@@ -346,6 +403,17 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     setSelected([]);
     setStage("accounts");
     setNotice("Select or change the Accounts for this audience.");
+  }
+
+  function updateAccountListFilter<K extends keyof AccountListFilters>(
+    key: K,
+    value: AccountListFilters[K],
+  ) {
+    setAccountListFilters((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function clearAccountListFilters() {
+    setAccountListFilters(initialAccountListFilters);
   }
 
   async function loadMore() {
@@ -504,7 +572,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               <div>
                 <div className="section-kicker"><Building2 size={14} /> STEP 02 · MATCHING ACCOUNTS</div>
                 <h2>Select the Accounts for your campaign</h2>
-                <p>{accountOverview.totalAccounts.toLocaleString()} matching Accounts · {accountOverview.accounts.length.toLocaleString()} shown in this list</p>
+                <p>{accountOverview.totalAccounts.toLocaleString()} matching Accounts · {accountOverview.accounts.length.toLocaleString()} loaded · {visibleAccounts.length.toLocaleString()} shown after filters</p>
               </div>
               <div className="account-overview-total">
                 <strong>{selectedAccountIds.length.toLocaleString()}</strong>
@@ -516,14 +584,69 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               <div className="alert error"><X size={16} />Could not calculate Account engagement totals: {accountOverview.metricsError || "Unknown error"}. Account selection is available, but counts are incomplete. Refresh the Account search to retry.</div>
             )}
 
+            <div className="account-filter-panel">
+              <div className="account-filter-heading">
+                <div><strong><Filter size={13} /> Filter and sort Accounts</strong><small>{visibleAccounts.length.toLocaleString()} of {accountOverview.accounts.length.toLocaleString()} loaded Accounts match these filters</small></div>
+                <button className="text-button" type="button" onClick={clearAccountListFilters}>Clear filters</button>
+              </div>
+              <div className="account-filter-grid">
+                <label className="account-filter-field account-search-field">
+                  <span>Account name</span>
+                  <div className="account-filter-input-icon"><Search size={13} /><input value={accountListFilters.search} onChange={(event) => updateAccountListFilter("search", event.target.value)} placeholder="Search account, industry or region" /></div>
+                </label>
+                <label className="account-filter-field">
+                  <span>Industry</span>
+                  <select value={accountListFilters.industry} onChange={(event) => updateAccountListFilter("industry", event.target.value)}>
+                    <option value="">All industries</option>
+                    {[...new Set(accountOverview.accounts.map((account) => account.industry).filter(Boolean))].sort().map((industry) => <option key={industry} value={industry}>{industry}</option>)}
+                  </select>
+                </label>
+                <label className="account-filter-field">
+                  <span>Region</span>
+                  <select value={accountListFilters.region} onChange={(event) => updateAccountListFilter("region", event.target.value)}>
+                    <option value="">All regions</option>
+                    {[...new Set(accountOverview.accounts.map((account) => [account.region, account.state].filter(Boolean).join(", ")).filter(Boolean))].sort().map((region) => <option key={region} value={region}>{region}</option>)}
+                  </select>
+                </label>
+                <label className="account-filter-field account-sort-field">
+                  <span>Sort Accounts by</span>
+                  <select value={accountListFilters.sortBy} onChange={(event) => updateAccountListFilter("sortBy", event.target.value as AccountListFilters["sortBy"])}>
+                    <option value="name">Account name (A–Z)</option>
+                    <option value="contacts-desc">Most contacts</option>
+                    <option value="contacts-asc">Fewest contacts</option>
+                    <option value="engaged-desc">Most engaged contacts</option>
+                    <option value="engaged-asc">Fewest engaged contacts</option>
+                    <option value="not-engaged-desc">Most non-engaged contacts</option>
+                    <option value="not-engaged-asc">Fewest non-engaged contacts</option>
+                  </select>
+                </label>
+                <div className="account-range-filter">
+                  <span>Total contacts</span>
+                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minContacts} onChange={(event) => updateAccountListFilter("minContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxContacts} onChange={(event) => updateAccountListFilter("maxContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                </div>
+                <div className="account-range-filter">
+                  <span>Engaged contacts</span>
+                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minEngaged} onChange={(event) => updateAccountListFilter("minEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxEngaged} onChange={(event) => updateAccountListFilter("maxEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                </div>
+                <div className="account-range-filter">
+                  <span>Not engaged contacts</span>
+                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minNotEngaged} onChange={(event) => updateAccountListFilter("minNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxNotEngaged} onChange={(event) => updateAccountListFilter("maxNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                </div>
+              </div>
+              {accountOverview.metricsStatus !== "completed" && <small className="account-filter-hint">Contact-count filters become available after the full engagement calculation finishes.</small>}
+            </div>
+
             <div className="table-wrap">
               <table className="account-selection-table">
                 <thead><tr>
-                  <th><input type="checkbox" aria-label="Select all displayed Accounts" checked={accountOverview.accounts.length > 0 && accountOverview.accounts.every((account) => selectedAccountIds.includes(account.id))} onChange={(event) => toggleVisibleAccounts(event.target.checked)} /></th>
+                  <th><input type="checkbox" aria-label="Select all displayed Accounts" checked={visibleAccounts.length > 0 && visibleAccounts.every((account) => selectedAccountIds.includes(account.id))} onChange={(event) => toggleVisibleAccounts(event.target.checked)} /></th>
                   <th>ACCOUNT</th><th>INDUSTRY</th><th>REGION</th><th>TOTAL CONTACTS</th><th>ENGAGED</th><th>NOT ENGAGED</th>
                 </tr></thead>
                 <tbody>
-                  {accountOverview.accounts.map((account) => (
+                  {visibleAccounts.map((account) => (
                     <tr key={account.id} className={selectedAccountIds.includes(account.id) ? "account-row-selected" : ""}>
                       <td><input type="checkbox" checked={selectedAccountIds.includes(account.id)} onChange={() => toggleAccount(account.id)} aria-label={`Select ${account.name}`} /></td>
                       <td><strong className="account-name">{account.name || "Unnamed Account"}</strong></td>
@@ -534,16 +657,16 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                       <td><span className="account-not-engaged-count">{account.notEngagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.notEngagedContacts.toLocaleString()}</span></td>
                     </tr>
                   ))}
-                  {!accountOverview.accounts.length && <tr><td colSpan={7} className="empty-state">No Accounts matched these filters.</td></tr>}
+                  {!visibleAccounts.length && <tr><td colSpan={7} className="empty-state">No Accounts match the current filters. Try clearing one or more filters.</td></tr>}
                 </tbody>
               </table>
             </div>
             <div className="account-selection-footer">
-              <span>{selectedAccountIds.length} selected · Each Account count covers all Contacts on that Account.</span>
+              <span>{visibleAccounts.length} shown · {selectedAccountIds.length} selected · Selection is retained when filters change.</span>
               <div className="account-selection-actions">
                 {accountOverview.nextCursor && <button className="load-more-button" type="button" onClick={loadMoreAccounts} disabled={loadingAccountMore || accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running"}>
                   {loadingAccountMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
-                  {loadingAccountMore ? "Loading..." : accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? "Calculating current Accounts..." : "Load 10 more Accounts"}
+                  {loadingAccountMore ? "Loading..." : accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? "Calculating current Accounts..." : "Load 100 more Accounts"}
                 </button>}
                 <button className="primary-button" type="button" onClick={nextToContacts} disabled={!selectedAccountIds.length || loadingNext || accountOverview.metricsStatus !== "completed"}>
                   {loadingNext ? <RefreshCw size={15} className="spin" /> : <Users size={15} />}
