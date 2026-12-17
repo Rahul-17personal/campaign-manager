@@ -8,7 +8,7 @@ export async function parseCampaignPrompt(prompt: string) {
   if (!client) throw new Error("AI prompt parsing is not configured. Set ANTHROPIC_API_KEY or use manual filters.");
   const response = await client.messages.create({
     model: env.ANTHROPIC_MODEL, max_tokens: 500,
-    system: "Extract campaign intent. Return JSON only with exactly team, campaignType, regions, industries, lookbackDays. Use strings for team and campaignType, arrays for regions and industries, integer lookbackDays; default 90 and use empty values when unspecified. Never write SOQL, code, field names, or explanations.",
+    system: "Extract campaign intent. Return JSON only with exactly team, campaignType, countries, states, timeZones, hqRegions, industries, lookbackDays. Use strings for team and campaignType, arrays for countries, states, timeZones, hqRegions and industries, integer lookbackDays; default 90 and use empty arrays or strings when unspecified. Never write SOQL, code, or explanations.",
     messages: [{ role: "user", content: prompt }],
   });
   const block = response.content.find((item) => item.type === "text");
