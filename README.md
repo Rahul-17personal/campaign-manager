@@ -140,7 +140,70 @@ The integration deliberately does not use a shared Salesforce integration user: 
 
 Set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`. The key is read only by server-side code. Claude is asked for the filter schema only; Zod validates the result. The SOQL builder is separate.
 
+## Full-audience engagement KPIs
+
+The dashboard starts a separate server-side analytics job after an audience search. It uses its own Salesforce Contact query locator, independent of the table's 100-record pagination. The job processes the complete matching Contact set in 500-Contact batches and runs grouped Task / EmailMessageRelation queries for each batch. The UI polls the authenticated job-status endpoint and displays progress; KPI cards remain in a calculating state until the entire audience is processed. Loading more table rows does not change the completed KPI totals.
+
+Engagement definitions for the selected lookback window:
+
+- **Email:** a Contact has a Task with `TaskSubtype = 'Email'`, or an EmailMessageRelation whose EmailMessage was created inside the lookback window.
+- **Call:** a Contact has a Task with `TaskSubtype = 'Call'` created inside the lookback window.
+- **Other tasks:** a Contact has a Task with another TaskSubtype (including a null subtype) created inside the lookback window.
+- **Engaged:** the distinct union of Contacts in any of the three activity sets. A Contact with multiple activity types is counted once here.
+- **Not engaged:** total matching Contacts minus the distinct engaged Contact count. Therefore engaged + not engaged always equals the matching Contact total.
+- Email / Call / Other task category counts are non-exclusive and can overlap; they should not be added together to calculate engaged contacts.
+
+The current background-job registry and cursor storage are in process memory for local development. This is intentionally suitable for the single-process local setup, not a multi-instance AWS deployment. Before production deployment, move job state/cursors to durable shared storage and dispatch the work through a queue/worker (for example SQS plus a persistent job store).
+
 ## Contact discovery and pagination
+
+Audience discovery runs a Contact query whose Account relationship is filtered by the selected Account industry, region, team, and campaign type criteria. Salesforce's query response `totalSize` is used as the full matching Contact count. The UI loads the first 100 Contacts, then uses Salesforce query-locator continuation to load additional 100-contact pages without relying on SOQL `OFFSET` (which is limited for deep pagination).
+
+Engagement counts are calculated for Contacts loaded into the current browser session; the metric notes distinguish the full matching count from activity totals among loaded Contacts. Searching in the table filters the Contacts currently loaded into the browser.
+
+For this development version, query cursor state is kept in the running Node.js process and expires after 12 minutes. It is tied to the authenticated Salesforce user. This works for local development but must be moved to a shared cursor/session store (for example Redis) before a multi-instance or serverless AWS deployment.
+
+## Tests
+
+Run:
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+```
+
+The current unit test covers Email, Call, and other Tasks, EmailMessage engagement, and empty input. Acceptance tests for the rollout:
+
+| Test | Expected outcome |
+|---|---|
+| 50 emails/user/calendar day | The 51st send is refused server-side; counts are isolated per user and local calendar date. |
+| 50 contacts/send | Selecting 51 contacts is rejected by the server even if the client is bypassed. |
+| Engagement lookback | Only Task and EmailMessage records in the selected lookback window contribute. |
+| Salesforce Campaign owner | Salesforce Campaign OwnerId equals the authenticated Salesforce User Id. |
+| Salesforce permissions | A user cannot view records or fields unavailable to their Salesforce user. |
+| OAuth state / PKCE | Invalid state or missing verifier fails; tokens are never exposed to browser code. |
+
+## Roadmap
+
+1. **Phase 1 (current):** Salesforce login, filters, account/contact discovery, engagement calculation.
+2. **Phase 2:** Save app campaigns, campaign-member sync and Salesforce idempotency/retries.
+3. **Phase 3:** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
+4. **Phase 4:** Orum adapter, dial-list integration, and per-contact outcomes once API docs/credentials are supplied.
+5. **Phase 5:** Optional Reply.io sequence integration behind a disabled feature flag.
+6. **Production hardening:** Redis-backed rate limits, background send queue, observability, AWS deployment configuration, and security review.
+
+## Known limitations in this initial foundation
+
+- Salesforce contact retrieval is capped to 5,000 records per account result page; account pagination is supported by the API offset.
+- EmailMessage query currently uses `RelatedToId`; verify how your Salesforce org relates EmailMessage to Contact. Some orgs use activity relations or address fields.
+- Rate limiter is an in-memory development guard, not a multi-instance production limiter. Use Redis or another shared store for AWS.
+- Refresh-token rotation, revocation, and expiry must be verified against Connected App policies before production use.
+- Run the typecheck and test suite in your development environment after installing dependencies and applying the migration.
+
+## AWS deployment notes
+
+A suitable AWS deployment is Next.js on ECS/Fargate or App Runner with an RDS PostgreSQL database. Put credentials in AWS Secrets Manager, enforce HTTPS, restrict database networking, configure a persistent encryption key, and use a shared rate-limit/queue service for multi-instance operation. Do not expose server environment variables with a `NEXT_PUBLIC_` prefix.
 
 Audience discovery runs a Contact query whose Account relationship is filtered by the selected Account industry, region, team, and campaign type criteria. Salesforce's query response `totalSize` is used as the full matching Contact count. The UI loads the first 100 Contacts, then uses Salesforce query-locator continuation to load additional 100-contact pages without relying on SOQL `OFFSET` (which is limited for deep pagination).
 
