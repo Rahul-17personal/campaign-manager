@@ -67,6 +67,15 @@ describe("campaignDetailsSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects a client-supplied Campaign Owner", () => {
+    const result = campaignDetailsSchema.safeParse({
+      type: "Email",
+      status: "Planned",
+      ownerId: "005000000000999",
+    });
+    expect(result.success).toBe(false);
+  });
+
   it("rejects expected response outside the percentage range", () => {
     const result = campaignDetailsSchema.safeParse({
       type: "Email",
