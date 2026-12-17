@@ -65,3 +65,18 @@
 .load-more-button:hover:not(:disabled){background:#eaf0ff;border-color:#aebfff}
 .load-more-button:disabled{opacity:.6;cursor:wait}
 @media(max-width:760px){.load-more-button{width:100%}}
+
+
+.metrics-progress{
+  margin:-7px 0 16px;padding:13px 15px;background:#fff;border:1px solid var(--line);
+  border-radius:9px;box-shadow:var(--shadow)
+}
+.metrics-progress-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.metrics-progress-heading span{display:grid;gap:4px}
+.metrics-progress-heading strong{font-size:10px;color:#465267}
+.metrics-progress-heading small{font-size:9px;color:#96a1b0}
+.metrics-progress-heading b{font-size:11px;color:#315eea}
+.metrics-progress-track{height:5px;background:#edf1f8;border-radius:99px;overflow:hidden;margin-top:10px}
+.metrics-progress-track i{display:block;height:100%;border-radius:99px;background:#315eea;transition:width .25s ease}
+.metric-card>strong{font-size:clamp(15px,1.55vw,23px)}
+@media(max-width:1150px){.metric-card>small{white-space:normal;line-height:1.35}}
