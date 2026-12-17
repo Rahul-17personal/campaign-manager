@@ -94,7 +94,7 @@ async function readStore(): Promise<LocalCampaignStore> {
 }
 
 async function writeStore(store: LocalCampaignStore): Promise<void> {
-  await mkdir(DATA_DIRECTORY, { recursive: true });
+  await mkdir(dataDirectory(), { recursive: true });
   const temporaryFile = path.join(dataDirectory(), \`campaigns.\${process.pid}.\${randomUUID()}.tmp\`);
   await writeFile(temporaryFile, JSON.stringify(store, null, 2), { encoding: "utf8", mode: 0o600 });
   await rename(temporaryFile, dataFile());
