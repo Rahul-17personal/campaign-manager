@@ -207,6 +207,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   }, [accountOverview?.accounts, accountListFilters]);
 
   const countrySelectionKey = [...filters.countries].sort().join("\u001f");
+  const selectedCountriesForOptions = countrySelectionKey ? countrySelectionKey.split("\u001f") : [];
 
   useEffect(() => {
     let cancelled = false;
@@ -215,8 +216,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       setCountryOptionsError("");
       try {
         const params = new URLSearchParams();
-        filters.countries.forEach((country) => params.append("country", country));
-        const response = await fetch("/api/accounts/filter-options" + (params.size ? "?" + params.toString() : ""), { cache: "no-store" });
+        selectedCountriesForOptions.forEach((country) => params.append("country", country));
+        const query = params.toString();
+        const response = await fetch("/api/accounts/filter-options" + (query ? "?" + query : ""), { cache: "no-store" });
         const data = await response.json();
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load countries.");
@@ -1115,12 +1117,16 @@ function MultiSelectDropdown({
             />
             <label className="multi-select-select-all">
               <input
+                className="multi-select-native-checkbox"
                 ref={selectAllRef}
                 type="checkbox"
                 checked={allFilteredSelected}
                 disabled={filteredOptions.length === 0}
                 onChange={(event) => toggleAllFiltered(event.target.checked)}
               />
+              <span className={allFilteredSelected ? "multi-select-checkbox checked" : "multi-select-checkbox"} aria-hidden="true">
+                {allFilteredSelected && <Check size={10} strokeWidth={3} />}
+              </span>
               <span>Select all shown</span>
               <small>{selectedFilteredCount}/{filteredOptions.length}</small>
             </label>
@@ -1128,10 +1134,14 @@ function MultiSelectDropdown({
               {filteredOptions.map((option) => (
                 <label className="multi-select-option" key={option}>
                   <input
+                    className="multi-select-native-checkbox"
                     type="checkbox"
                     checked={selected.includes(option)}
                     onChange={() => onToggle(option)}
                   />
+                  <span className={selected.includes(option) ? "multi-select-checkbox checked" : "multi-select-checkbox"} aria-hidden="true">
+                    {selected.includes(option) && <Check size={10} strokeWidth={3} />}
+                  </span>
                   <span>{option}</span>
                 </label>
               ))}
