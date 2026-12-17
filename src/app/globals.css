@@ -899,3 +899,39 @@
   .campaign-planning-grid .field>span{min-height:unset}
   .campaign-planning-heading{align-items:flex-start;flex-direction:column}
 }
+
+/* Campaign Owner is display-only and locked to the authenticated Salesforce user. */
+.campaign-details-grid>.campaign-owner-field.locked{
+  min-height:unset;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.campaign-details-grid>.campaign-owner-field.locked>strong{
+  position:relative;
+  min-height:42px;
+  padding:0 12px 0 37px;
+  border:1px solid #dce5f3;
+  border-radius:9px;
+  background:linear-gradient(135deg,#f7f9ff,#f2f6fc);
+  color:#293d61;
+}
+.campaign-details-grid>.campaign-owner-field.locked>strong:before{
+  content:"";
+  position:absolute;
+  left:12px;
+  top:50%;
+  width:15px;
+  height:15px;
+  transform:translateY(-50%);
+  border-radius:50%;
+  background:#e3ebff;
+  box-shadow:inset 0 0 0 1px #d2defb;
+}
+.campaign-details-grid>.campaign-owner-field.locked>small{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  color:#6c83ac;
+}
