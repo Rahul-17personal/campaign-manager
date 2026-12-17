@@ -85,7 +85,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             metricsStatus: data.status,
             metricsProcessed: data.processedContacts,
             metricsTotal: data.totalContacts,
-            summary: data.summary ?? previous.summary,
+            summary: data.summary ? { ...previous.summary, ...data.summary } : previous.summary,
             ...(data.error ? { metricsError: data.error } : {}),
           };
         });
@@ -296,11 +296,11 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           <section className="metrics-grid">
             <Metric label="Accounts represented" value={result.totalAccounts} icon={<Building2 size={17} />} note="Distinct accounts across all matching contacts" />
             <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note="Full Salesforce audience" />
-            <Metric label="Engaged contacts" value={result.metricsStatus === "completed" ? result.summary.engaged : "Calculating…"} icon={<Activity size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : "Full-audience calculation"} />
-            <Metric label="Not engaged" value={result.metricsStatus === "completed" ? result.summary.notEngaged : "Calculating…"} icon={<Users size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : "Full-audience calculation"} />
-            <Metric label="Email activity" value={result.metricsStatus === "completed" ? result.summary.emailEngaged : "Calculating…"} icon={<Mail size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with email activity" : "Full-audience calculation"} />
-            <Metric label="Call activity" value={result.metricsStatus === "completed" ? result.summary.callEngaged : "Calculating…"} icon={<Phone size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with call activity" : "Full-audience calculation"} />
-            <Metric label="Other tasks" value={result.metricsStatus === "completed" ? result.summary.taskEngaged : "Calculating…"} icon={<Check size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with other tasks" : "Full-audience calculation"} />
+            <Metric label="Engaged contacts" value={result.metricsStatus === "completed" ? result.summary.engaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Activity size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Not engaged" value={result.metricsStatus === "completed" ? result.summary.notEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Users size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Email activity" value={result.metricsStatus === "completed" ? result.summary.emailEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Mail size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with email activity" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Call activity" value={result.metricsStatus === "completed" ? result.summary.callEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Phone size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with call activity" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Other tasks" value={result.metricsStatus === "completed" ? result.summary.taskEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Check size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with other tasks" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
           </section>
           {result.metricsStatus === "queued" || result.metricsStatus === "running" ? (
             <section className="metrics-progress" aria-live="polite">
@@ -317,7 +317,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           <section className="results-card">
             <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts represented · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching contacts loaded</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
-            <div className="exclusion-note"><span>Excluded from email: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
+            <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
             <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id)))} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
               {visibleContacts.map((contact) => {
                 const account = result.accounts.find((a) => a.id === contact.accountId);
