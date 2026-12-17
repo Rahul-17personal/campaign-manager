@@ -62,8 +62,12 @@ type LocalCampaignStore = {
   auditEvents: LocalAuditEvent[];
 };
 
-const DATA_DIRECTORY = path.join(process.cwd(), ".local-data");
-const DATA_FILE = path.join(DATA_DIRECTORY, "campaigns.json");
+function dataDirectory() {
+  return path.resolve(process.env.CAMPAIGN_DATA_DIR || path.join(process.cwd(), ".local-data"));
+}
+function dataFile() {
+  return path.join(dataDirectory(), "campaigns.json");
+}
 let operationQueue: Promise<unknown> = Promise.resolve();
 
 function serialize<T>(operation: () => Promise<T>): Promise<T> {
@@ -73,9 +77,9 @@ function serialize<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 async function readStore(): Promise<LocalCampaignStore> {
-  await mkdir(DATA_DIRECTORY, { recursive: true });
+  await mkdir(dataDirectory(), { recursive: true });
   try {
-    const raw = await readFile(DATA_FILE, "utf8");
+    const raw = await readFile(dataFile(), "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalCampaignStore>;
     if (parsed.version !== 1 || !Array.isArray(parsed.campaigns) || !Array.isArray(parsed.auditEvents)) {
       throw new Error("Local campaign store has an unsupported or invalid format.");
@@ -91,9 +95,9 @@ async function readStore(): Promise<LocalCampaignStore> {
 
 async function writeStore(store: LocalCampaignStore): Promise<void> {
   await mkdir(DATA_DIRECTORY, { recursive: true });
-  const temporaryFile = path.join(DATA_DIRECTORY, \`campaigns.\${process.pid}.\${randomUUID()}.tmp\`);
+  const temporaryFile = path.join(dataDirectory(), \`campaigns.\${process.pid}.\${randomUUID()}.tmp\`);
   await writeFile(temporaryFile, JSON.stringify(store, null, 2), { encoding: "utf8", mode: 0o600 });
-  await rename(temporaryFile, DATA_FILE);
+  await rename(temporaryFile, dataFile());
 }
 
 function belongsToUser(campaign: LocalCampaign, salesforceOrgId: string | null, salesforceUserId: string) {
