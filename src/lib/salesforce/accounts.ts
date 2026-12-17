@@ -2,8 +2,24 @@ import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 import type { CampaignFilters } from "@/lib/campaigns/filter-schema";
 
-type AccountRecord = SfRecord & { Name: string; [key: string]: unknown };
-type ContactRecord = SfRecord & { [key: string]: unknown };
+export type ContactSearchRecord = SfRecord & {
+  AccountId?: string;
+  Name?: string;
+  FirstName?: string;
+  LastName?: string;
+  Email?: string;
+  Phone?: string;
+  Title?: string;
+  HasOptedOutOfEmail?: boolean;
+  DoNotCall?: boolean;
+  Account?: {
+    Id?: string;
+    Name?: string;
+    Industry?: string;
+    BillingCountry?: string;
+    BillingState?: string;
+  } | null;
+};
 
 const FIELD = /^[A-Za-z][A-Za-z0-9_]*(?:__c)?$/;
 function field(name: string) {
@@ -11,15 +27,24 @@ function field(name: string) {
   return name;
 }
 
-function buildAccountSoql(filters: CampaignFilters, offset: number) {
+export function buildAccountFilterWhere(filters: CampaignFilters, warnings: string[] = []) {
   const a = sfFields.account;
-  const select = ["Id", "Name", a.industry, a.region, a.state, a.owner];
-  if (a.team) select.push(a.team);
-  if (a.campaignType) select.push(a.campaignType);
   const clauses: string[] = [];
-  if (filters.team && a.team) clauses.push(`${field(a.team)} = ${soqlIn([filters.team])}`);
-  if (filters.campaignType && a.campaignType) clauses.push(`${field(a.campaignType)} = ${soqlIn([filters.campaignType])}`);
-  if (filters.industries.length) clauses.push(`${field(a.industry)} IN ${soqlIn(filters.industries)}`);
+
+  if (filters.team) {
+    if (a.team) clauses.push(`${field(a.team)} = ${soqlIn([filters.team])}`);
+    else warnings.push("Sales team filter was not applied because SF_ACCOUNT_TEAM_FIELD is not configured.");
+  }
+
+  if (filters.campaignType) {
+    if (a.campaignType) clauses.push(`${field(a.campaignType)} = ${soqlIn([filters.campaignType])}`);
+    else warnings.push("Campaign type filter was not applied because SF_ACCOUNT_CAMPAIGN_TYPE_FIELD is not configured.");
+  }
+
+  if (filters.industries.length) {
+    clauses.push(`${field(a.industry)} IN ${soqlIn(filters.industries)}`);
+  }
+
   if (filters.regions.length) {
     const countries = filters.regions.filter((value) => value.length > 2);
     const states = filters.regions.filter((value) => value.length <= 2);
@@ -28,21 +53,12 @@ function buildAccountSoql(filters: CampaignFilters, offset: number) {
     if (states.length) parts.push(`${field(a.state)} IN ${soqlIn(states)}`);
     if (parts.length) clauses.push("(" + parts.join(" OR ") + ")");
   }
-  return `SELECT ${[...new Set(select)].join(", ")} FROM Account${clauses.length ? " WHERE " + clauses.join(" AND ") : ""} ORDER BY Name LIMIT 100 OFFSET ${offset}`;
+
+  return clauses.length ? clauses.join(" AND ") : "";
 }
 
-export async function findAccounts(client: SalesforceClient, filters: CampaignFilters, offset = 0) {
-  const accountFields = sfFields.account;
+export async function prepareContactSearch(client: SalesforceClient, filters: CampaignFilters) {
   const contactFields = sfFields.contact;
-  const accounts = await client.query<AccountRecord>(buildAccountSoql(filters, offset));
-  const ids = accounts.records.map((item) => item.Id);
-  if (!ids.length) {
-    return { accounts: [], totalSize: accounts.totalSize, offset, nextOffset: null as number | null, warnings: [] as string[] };
-  }
-
-  // Salesforce orgs can customize field visibility and available fields. Discover
-  // Contact fields for the current user instead of assuming every org exposes the
-  // standard email-opt-out / do-not-call fields.
   const contactDescribe = await client.describeObject("Contact");
   const available = new Set(contactDescribe.fields.map((item) => item.name));
 
@@ -68,65 +84,97 @@ export async function findAccounts(client: SalesforceClient, filters: CampaignFi
 
   if (!optOutField) {
     warnings.push(
-      `Contact email opt-out field "${contactFields.optOut}" is not available to this Salesforce user. Search will continue, but opt-out status cannot be verified until SF_CONTACT_OPT_OUT_FIELD is mapped to an accessible field API name.`,
+      `Contact email opt-out field "${contactFields.optOut}" is not available to this Salesforce user. Email eligibility cannot be verified until the field is accessible.`,
     );
   }
   if (!doNotCallField) {
     warnings.push(
-      `Contact Do Not Call field "${contactFields.doNotCall}" is not available to this Salesforce user. Search will continue, but Do Not Call status cannot be verified until SF_CONTACT_DO_NOT_CALL_FIELD is mapped to an accessible field API name.`,
+      `Contact Do Not Call field "${contactFields.doNotCall}" is not available to this Salesforce user. Calling eligibility cannot be verified until the field is accessible.`,
     );
   }
 
+  const accountWhere = buildAccountFilterWhere(filters, warnings);
   const select = [
     "Id",
-    contactFields.account,
-    contactFields.email,
-    contactFields.phone,
-    contactFields.firstName,
-    contactFields.lastName,
-    contactFields.name,
-    ...(titleField ? [titleField] : []),
-    ...(optOutField ? [optOutField] : []),
-    ...(doNotCallField ? [doNotCallField] : []),
+    field(contactFields.account),
+    field(contactFields.email),
+    field(contactFields.phone),
+    field(contactFields.firstName),
+    field(contactFields.lastName),
+    field(contactFields.name),
+    ...(titleField ? [field(titleField)] : []),
+    ...(optOutField ? [field(optOutField)] : []),
+    ...(doNotCallField ? [field(doNotCallField)] : []),
+    "Account.Id",
+    "Account.Name",
+    `Account.${field(sfFields.account.industry)}`,
+    `Account.${field(sfFields.account.region)}`,
+    `Account.${field(sfFields.account.state)}`,
   ];
 
-  const contacts = await client.queryAllPages<ContactRecord>(
-    `SELECT ${[...new Set(select)].join(", ")} FROM Contact WHERE ${contactFields.account} IN ${soqlIn(ids)} ORDER BY Name LIMIT 5000`,
-    5000,
-  );
-  const byAccount = new Map<string, ContactRecord[]>();
-  for (const contact of contacts) {
-    const accountId = String(contact[contactFields.account] ?? "");
-    const group = byAccount.get(accountId) ?? [];
-    group.push(contact);
-    byAccount.set(accountId, group);
-  }
-
-  const mapped = accounts.records.map((account) => ({
-    id: account.Id,
-    name: account.Name,
-    industry: String(account[accountFields.industry] ?? ""),
-    region: String(account[accountFields.region] ?? ""),
-    state: String(account[accountFields.state] ?? ""),
-    contacts: (byAccount.get(account.Id) ?? []).map((contact) => ({
-      id: contact.Id,
-      accountId: String(contact[contactFields.account] ?? ""),
-      name: String(contact[contactFields.name] ?? ""),
-      firstName: String(contact[contactFields.firstName] ?? ""),
-      lastName: String(contact[contactFields.lastName] ?? ""),
-      email: String(contact[contactFields.email] ?? ""),
-      phone: String(contact[contactFields.phone] ?? ""),
-      title: titleField ? String(contact[titleField] ?? "") : "",
-      hasOptedOutOfEmail: optOutField ? Boolean(contact[optOutField]) : false,
-      doNotCall: doNotCallField ? Boolean(contact[doNotCallField]) : false,
-    })),
-  }));
+  const soql = `SELECT ${[...new Set(select)].join(", ")}
+    FROM Contact
+    WHERE ${field(contactFields.account)} IN (
+      SELECT Id FROM Account${accountWhere ? ` WHERE ${accountWhere}` : ""}
+    )
+    ORDER BY Name`;
 
   return {
-    accounts: mapped,
-    totalSize: accounts.totalSize,
-    offset,
-    nextOffset: accounts.totalSize > offset + accounts.records.length ? offset + accounts.records.length : null,
+    soql,
     warnings,
+    fields: {
+      account: contactFields.account,
+      email: contactFields.email,
+      phone: contactFields.phone,
+      firstName: contactFields.firstName,
+      lastName: contactFields.lastName,
+      name: contactFields.name,
+      optOut: optOutField,
+      doNotCall: doNotCallField,
+      title: titleField,
+      accountIndustry: sfFields.account.industry,
+      accountRegion: sfFields.account.region,
+      accountState: sfFields.account.state,
+    },
   };
+}
+
+export function mapContactSearchRecords(
+  records: ContactSearchRecord[],
+  fields: Awaited<ReturnType<typeof prepareContactSearch>>["fields"],
+) {
+  const accountMap = new Map<string, {
+    id: string; name: string; industry: string; region: string; state: string; contacts: Array<Record<string, unknown>>;
+  }>();
+
+  const contacts = records.map((contact) => {
+    const accountId = String(contact[fields.account] ?? contact.AccountId ?? "");
+    const parent = contact.Account ?? {};
+    const account = {
+      id: accountId,
+      name: String(parent.Name ?? ""),
+      industry: String(parent[fields.accountIndustry] ?? parent.Industry ?? ""),
+      region: String(parent[fields.accountRegion] ?? parent.BillingCountry ?? ""),
+      state: String(parent[fields.accountState] ?? parent.BillingState ?? ""),
+      contacts: [] as Array<Record<string, unknown>>,
+    };
+    if (accountId && !accountMap.has(accountId)) accountMap.set(accountId, account);
+
+    const mapped = {
+      id: contact.Id,
+      accountId,
+      name: String(contact[fields.name] ?? contact.Name ?? ""),
+      firstName: String(contact[fields.firstName] ?? contact.FirstName ?? ""),
+      lastName: String(contact[fields.lastName] ?? contact.LastName ?? ""),
+      email: String(contact[fields.email] ?? contact.Email ?? ""),
+      phone: String(contact[fields.phone] ?? contact.Phone ?? ""),
+      title: fields.title ? String(contact[fields.title] ?? "") : "",
+      hasOptedOutOfEmail: fields.optOut ? Boolean(contact[fields.optOut]) : false,
+      doNotCall: fields.doNotCall ? Boolean(contact[fields.doNotCall]) : false,
+    };
+    if (accountId) accountMap.get(accountId)?.contacts.push(mapped);
+    return mapped;
+  });
+
+  return { accounts: [...accountMap.values()], contacts };
 }
