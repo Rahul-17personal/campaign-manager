@@ -198,6 +198,15 @@ The current unit test covers Email, Call, and other Tasks, EmailMessage engageme
 | Salesforce permissions | A user cannot view records or fields unavailable to their Salesforce user. |
 | OAuth state / PKCE | Invalid state or missing verifier fails; tokens are never exposed to browser code. |
 
+## Phase 2A: Contact selection and channel eligibility
+
+- Entering the Contact stage automatically selects the first 10 non-engaged Contacts in the Salesforce audience's `ORDER BY Name` order. Engagement is evaluated using the configured lookback window.
+- The selection scan follows Salesforce query-locator pages until it finds 10 non-engaged Contacts or exhausts the full audience; it is not limited to the first 100 rows displayed initially.
+- Users can manually select or deselect Contacts. Any manual change takes control away from the automatic default selection.
+- The workspace shows the selected count and separate Email and Calling eligibility results, including excluded counts and reasons.
+- `POST /api/campaigns/eligibility` rechecks selected Contact records under the signed-in Salesforce user's permissions. Email requires an address and an explicitly accessible, false email opt-out value. Calling requires a phone number and an explicitly accessible, false `DoNotCall` value. Missing field access or unknown values fail closed.
+- This phase implements selection and eligibility preflight only. Microsoft Graph sending and Orum call execution remain in their later integration phases; those execution endpoints must run the same live eligibility check immediately before performing an action.
+
 ## Roadmap
 
 1. **Phase 1 (current):** Salesforce login, filters, account/contact discovery, engagement calculation.

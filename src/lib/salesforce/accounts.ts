@@ -123,7 +123,7 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
   const soql = `SELECT ${[...new Set(select)].join(", ")}
     FROM Contact
     ${accountConstraint}
-    ORDER BY Name`;
+    ORDER BY Name, Id`;
 
   // Count distinct parent Accounts across the entire matching Contact population,
   // not just the first page currently loaded into the browser.
