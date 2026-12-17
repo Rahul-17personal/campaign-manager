@@ -147,7 +147,10 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to query Salesforce.";
-    const status = message === "SEARCH_CURSOR_EXPIRED" ? 410 : message === "SEARCH_CURSOR_FORBIDDEN" ? 403 : 502;
+    const status = message === "SEARCH_CURSOR_EXPIRED" ? 410
+      : message === "SEARCH_CURSOR_FORBIDDEN" ? 403
+      : message === "SEARCH_CURSOR_SCOPE_MISMATCH" ? 400
+      : 502;
     log("error", "Account search failed", {
       salesforceUserId: auth.user.salesforceUserId,
       error: message,
