@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
       eligibleIds: [],
       excluded: contactIds.map((id) => ({
         id,
+        name: "Contact name unavailable",
         reasons: [channel === "email"
           ? "Email address or email opt-out field mapping is unavailable."
           : "Phone number or Do Not Call field mapping is unavailable."],
@@ -76,6 +77,7 @@ export async function POST(request: NextRequest) {
         eligibleIds: [],
         excluded: contactIds.map((id) => ({
           id,
+          name: "Contact name unavailable",
           reasons: [`Salesforce field access is missing: ${missing.join(", ")}.`],
         })),
         message: `Eligibility is blocked because this Salesforce user cannot access: ${missing.join(", ")}.`,
