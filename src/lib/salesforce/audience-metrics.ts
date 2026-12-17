@@ -39,7 +39,9 @@ const globalJobs = globalThis as JobGlobal;
 const jobs = globalJobs.__campaignManagerAudienceMetricsJobs ?? new Map<string, AudienceMetricsJob>();
 globalJobs.__campaignManagerAudienceMetricsJobs = jobs;
 
-const METRICS_CURSOR_PAGE_SIZE = 2000;
+// Aggregate GROUP BY queries cannot use queryMore. Keep each WhoId group set
+// comfortably below Salesforce's 2,000-row aggregate response ceiling and URL limits.
+const METRICS_CURSOR_PAGE_SIZE = 500;
 const JOB_TTL_MS = 30 * 60 * 1000;
 
 function cleanupJobs() {
@@ -85,8 +87,7 @@ async function queryEmailMessageContacts(
     WHERE RelationId IN ${soqlIn(contactIds)}
       AND EmailMessageId IN (
         SELECT Id FROM EmailMessage
-        WHERE MessageDate >= ${since}
-           OR (MessageDate = NULL AND CreatedDate >= ${since})
+        WHERE CreatedDate >= ${since}
       )
     GROUP BY RelationId`;
   const result = await client.queryAggregate<EmailRelationAggregateRow>(query);
