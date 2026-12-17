@@ -1,5 +1,4 @@
 import { env } from "@/lib/env";
-import { prisma } from "@/lib/prisma";
 
 export type SalesforceAppUser = {
   id: string;
@@ -39,6 +38,7 @@ export async function saveSalesforceUser(input: SalesforceUserInput): Promise<Sa
     return user;
   }
 
+  const { prisma } = await import("@/lib/prisma");
   return prisma.user.upsert({
     where: { salesforceUserId: input.salesforceUserId },
     create: input,
@@ -62,6 +62,7 @@ export async function getSalesforceUserById(id: string): Promise<SalesforceAppUs
     }
     return null;
   }
+  const { prisma } = await import("@/lib/prisma");
   return prisma.user.findUnique({ where: { id } });
 }
 
@@ -82,6 +83,7 @@ export async function updateSalesforceUserTokens(
     throw new Error("Local Salesforce session was not found. Sign in again.");
   }
 
+  const { prisma } = await import("@/lib/prisma");
   await prisma.user.update({
     where: { id },
     data: {
