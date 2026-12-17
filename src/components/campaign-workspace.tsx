@@ -19,9 +19,23 @@ type AccountOverviewRow = {
   id: string; name: string; industry: string; region: string; state: string;
   totalContacts: number | null; engagedContacts: number | null; notEngagedContacts: number | null;
 };
+type AccountOverviewSummary = {
+  totalContacts: number;
+  engaged: number;
+  notEngaged: number;
+  emailEngaged: number;
+  callEngaged: number;
+  taskEngaged: number;
+  byAccount?: Record<string, {
+    totalContacts: number;
+    engagedContacts: number;
+    notEngagedContacts: number;
+  }>;
+};
 type AccountOverviewResponse = {
   accounts: AccountOverviewRow[];
   totalAccounts: number;
+  metricsSummary: AccountOverviewSummary | null;
   nextCursor: string | null;
   metricsJobId: string;
   metricsStatus: "queued" | "running" | "completed" | "failed";
@@ -153,6 +167,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             metricsStatus: data.status,
             metricsProcessed: data.processedContacts,
             metricsTotal: data.totalContacts,
+            metricsSummary: data.summary ?? previous.metricsSummary,
             ...(data.error ? { metricsError: data.error } : {}),
             accounts: previous.accounts.map((account) => {
               const metrics = byAccount[account.id];
@@ -253,6 +268,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       const params = new URLSearchParams({
         cursor: accountOverview.nextCursor,
         lookbackDays: String(filters.lookbackDays),
+        metricsJobId: accountOverview.metricsJobId,
       });
       const response = await fetch("/api/accounts/overview?" + params.toString());
       const data = await response.json();
@@ -265,7 +281,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         metricsStatus: data.metricsStatus,
         metricsProcessed: data.metricsProcessed,
         metricsTotal: data.metricsTotal,
-        metricsError: undefined,
+        metricsSummary: data.metricsSummary ?? previous.metricsSummary,
+        metricsError: data.metricsError,
+
       } : data);
       setNotice(`Loaded another Account batch. ${Math.min(accountOverview.accounts.length + data.accounts.length, accountOverview.totalAccounts).toLocaleString()} of ${accountOverview.totalAccounts.toLocaleString()} Accounts shown.`);
     } catch (e) {
@@ -462,6 +480,25 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         {result?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
 
         {stage === "accounts" && accountOverview && (
+          <>
+          <section className="metrics-grid account-overview-metrics">
+            <Metric label="Accounts represented" value={accountOverview.totalAccounts} icon={<Building2 size={17} />} note="All matching Accounts" />
+            <Metric label="Matching contacts" value={accountOverview.metricsTotal} icon={<Users size={17} />} note="Contacts across all matching Accounts" />
+            <Metric label="Engaged contacts" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.engaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Activity size={17} />} note={accountOverview.metricsStatus === "completed" ? "Across the full audience" : "Full-audience calculation"} />
+            <Metric label="Not engaged" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.notEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Users size={17} />} note={accountOverview.metricsStatus === "completed" ? "Across the full audience" : "Full-audience calculation"} />
+            <Metric label="Email activity" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.emailEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Mail size={17} />} note="Distinct Contacts with email activity" />
+            <Metric label="Call activity" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.callEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Phone size={17} />} note="Distinct Contacts with call activity" />
+            <Metric label="Other tasks" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.taskEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Check size={17} />} note="Distinct Contacts with other tasks" />
+          </section>
+          {accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? (
+            <section className="metrics-progress account-metrics-progress" aria-live="polite">
+              <div className="metrics-progress-heading">
+                <span><strong>Calculating engagement across all matching Accounts</strong><small>{accountOverview.metricsProcessed.toLocaleString()} of {accountOverview.metricsTotal.toLocaleString()} Contacts processed</small></span>
+                <b>{Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%</b>
+              </div>
+              <div className="metrics-progress-track"><i style={{ width: `${Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%` }} /></div>
+            </section>
+          ) : null}
           <section className="results-card account-selection-card">
             <div className="results-heading">
               <div>
@@ -525,6 +562,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               </div>
             </div>
           </section>
+          </>
         )}
 
         {stage === "contacts" && result && <>
