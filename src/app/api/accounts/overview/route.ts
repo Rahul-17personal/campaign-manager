@@ -20,7 +20,12 @@ const querySchema = z.object({
   team: z.string().max(100).default(""),
   campaignType: z.string().max(100).default(""),
   lookbackDays: z.coerce.number().int().min(1).max(730).default(90),
+  // Legacy region parameter is accepted as a country alias for older clients.
   region: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  country: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  state: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  timeZone: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  hqRegion: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   industry: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
 });
 
@@ -41,6 +46,10 @@ export async function GET(request: NextRequest) {
       campaignType: request.nextUrl.searchParams.get("campaignType") ?? "",
       lookbackDays: request.nextUrl.searchParams.get("lookbackDays") ?? "90",
       region: request.nextUrl.searchParams.getAll("region"),
+      country: request.nextUrl.searchParams.getAll("country"),
+      state: request.nextUrl.searchParams.getAll("state"),
+      timeZone: request.nextUrl.searchParams.getAll("timeZone"),
+      hqRegion: request.nextUrl.searchParams.getAll("hqRegion"),
       industry: request.nextUrl.searchParams.getAll("industry"),
     });
     if (!parsed.success) {
@@ -81,6 +90,10 @@ export async function GET(request: NextRequest) {
         campaignType: parsed.data.campaignType,
         lookbackDays,
         regions: parsed.data.region,
+        countries: parsed.data.country,
+        states: parsed.data.state,
+        timeZones: parsed.data.timeZone,
+        hqRegions: parsed.data.hqRegion,
         industries: parsed.data.industry,
       });
       const where = buildAccountFilterWhere(filters, warnings);
@@ -90,6 +103,8 @@ export async function GET(request: NextRequest) {
         safeField(a.industry),
         safeField(a.region),
         safeField(a.state),
+        safeField(a.timeZone),
+        safeField(a.hqRegion),
       ])];
       const accountSoql = `SELECT ${select.join(", ")} FROM Account${where ? ` WHERE ${where}` : ""} ORDER BY Name`;
       const firstPage = await client.query<AccountListRecord>(accountSoql);
@@ -128,6 +143,8 @@ export async function GET(request: NextRequest) {
         industry: String(record[a.industry] ?? ""),
         region: String(record[a.region] ?? ""),
         state: String(record[a.state] ?? ""),
+        timeZone: String(record[a.timeZone] ?? ""),
+        hqRegion: String(record[a.hqRegion] ?? ""),
         totalContacts: metric?.totalContacts ?? (complete ? 0 : null),
         engagedContacts: metric?.engagedContacts ?? (complete ? 0 : null),
         notEngagedContacts: metric?.notEngagedContacts ?? (complete ? 0 : null),
