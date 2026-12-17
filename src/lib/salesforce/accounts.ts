@@ -125,8 +125,14 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
     ${accountConstraint}
     ORDER BY Name`;
 
+  // Count distinct parent Accounts across the entire matching Contact population,
+  // not just the first page currently loaded into the browser.
+  const accountCountSoql = `SELECT COUNT_DISTINCT(${field(contactFields.account)}) accountCount
+    FROM Contact${accountWhere ? ` WHERE ${field(contactFields.account)} IN (SELECT Id FROM Account WHERE ${accountWhere})` : ""}`;
+
   return {
     soql,
+    accountCountSoql,
     warnings,
     fields: {
       account: contactFields.account,
