@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {
+  claimLocalCampaignSync,
+  createLocalCampaign,
+  listLocalCampaigns,
+  updateLocalCampaign,
+} from "../storage";
+
+let directory = "";
+
+function campaignInput(ownerSalesforceUserId = "005000000000001") {
+  return {
+    ownerSalesforceOrgId: "00D000000000001",
+    ownerSalesforceUserId,
+    name: "Local test campaign",
+    team: null,
+    campaignType: null,
+    regions: [],
+    industries: ["Finance"],
+    countries: ["India"],
+    states: ["Delhi"],
+    timeZones: ["India Standard Time"],
+    hqRegions: ["India"],
+    filters: { countries: ["India"] },
+    lookbackDays: 90,
+    status: "DRAFT" as const,
+    salesforceSyncStatus: "PENDING" as const,
+    salesforceCampaignId: null,
+    salesforceSyncError: null,
+    salesforceSyncedAt: null,
+    syncStartedAt: null,
+    contacts: [{
+      salesforceContactId: "003000000000001",
+      salesforceAccountId: "001000000000001",
+      salesforceCampaignMemberId: null,
+      email: "contact@example.test",
+      phone: null,
+      firstName: "Test",
+      lastName: "Contact",
+      status: "SELECTED" as const,
+      channel: "EMAIL" as const,
+      emailEngaged: false,
+      lastEmailActivityAt: null,
+      callEngaged: false,
+      lastCallActivityAt: null,
+      taskEngaged: false,
+      lastTaskActivityAt: null,
+      failureReason: null,
+    }],
+  };
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(path.join(os.tmpdir(), "campaign-manager-test-"));
+  vi.stubEnv("CAMPAIGN_DATA_DIR", directory);
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(directory, { recursive: true, force: true });
+});
+
+describe("local campaign storage", () => {
+  it("persists campaign snapshots in a local JSON file and scopes them to the Salesforce user", async () => {
+    const created = await createLocalCampaign(campaignInput());
+    const stored = JSON.parse(await readFile(path.join(directory, "campaigns.json"), "utf8"));
+
+    expect(stored.version).toBe(1);
+    expect(stored.campaigns).toHaveLength(1);
+    expect(stored.campaigns[0].contacts[0].email).toBe("contact@example.test");
+
+    const ownCampaigns = await listLocalCampaigns("00D000000000001", "005000000000001");
+    const otherUserCampaigns = await listLocalCampaigns("00D000000000001", "005000000000002");
+
+    expect(ownCampaigns.map((campaign) => campaign.id)).toEqual([created.id]);
+    expect(otherUserCampaigns).toEqual([]);
+  });
+
+  it("allows only one concurrent Salesforce sync claim", async () => {
+    const created = await createLocalCampaign(campaignInput());
+
+    const [first, second] = await Promise.all([
+      claimLocalCampaignSync(created.id, "00D000000000001", "005000000000001"),
+      claimLocalCampaignSync(created.id, "00D000000000001", "005000000000001"),
+    ]);
+
+    expect([first, second].filter((result) => result.campaign !== null)).toHaveLength(1);
+    expect([first, second].filter((result) => result.conflict)).toHaveLength(1);
+  });
+
+  it("updates sync state and campaign member IDs without a database", async () => {
+    const created = await createLocalCampaign(campaignInput());
+    const updated = await updateLocalCampaign(
+      created.id,
+      "00D000000000001",
+      "005000000000001",
+      (campaign) => ({
+        ...campaign,
+        salesforceCampaignId: "701000000000001",
+        salesforceSyncStatus: "COMPLETED",
+        status: "READY",
+        contacts: campaign.contacts.map((contact) => ({
+          ...contact,
+          status: "SYNCED_TO_SALESFORCE",
+          salesforceCampaignMemberId: "00v000000000001",
+        })),
+      }),
+    );
+
+    expect(updated?.salesforceCampaignId).toBe("701000000000001");
+    expect(updated?.contacts[0].salesforceCampaignMemberId).toBe("00v000000000001");
+    expect((await listLocalCampaigns("00D000000000001", "005000000000001"))[0].salesforceSyncStatus).toBe("COMPLETED");
+  });
+});
