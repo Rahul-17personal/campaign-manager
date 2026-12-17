@@ -390,16 +390,16 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     <section className="main-area">
       <header className="topbar"><div><span className="breadcrumb">Workspace</span><span className="crumb-divider">/</span><strong>Discover contacts</strong></div><div className="top-user"><span className="connection-dot" /> Salesforce connected <span className="top-divider" /> <span className="sf-user">{salesforceUserId.slice(-5)}</span></div></header>
       <div className="content-wrap">
-        <div className="page-heading"><div><p className="eyebrow">CAMPAIGN INTELLIGENCE</p><h1>Discover your next customers</h1><p className="subtitle">Find the right accounts and contacts, backed by real Salesforce engagement data.</p></div><div className="step-indicator"><span className="step-active">01</span><span className="step-line" /><span>02</span><span className="step-line" /><span>03</span></div></div>
+        <div className="page-heading"><div><p className="eyebrow">CAMPAIGN INTELLIGENCE</p><h1>Discover your next customers</h1><p className="subtitle">Find the right accounts and contacts, backed by real Salesforce engagement data.</p></div><div className="step-indicator"><span className={stage === "filters" ? "step-active" : ""}>01</span><span className="step-line" /><span className={stage === "accounts" ? "step-active" : ""}>02</span><span className="step-line" /><span className={stage === "contacts" ? "step-active" : ""}>03</span></div></div>
 
-        <section className="prompt-card">
+        {stage !== "contacts" && <section className="prompt-card">
           <div className="prompt-header"><div className="prompt-icon"><Sparkles size={18} /></div><div><h2>Describe your ideal audience</h2><p>Use everyday language. AI will suggest filters for you to review.</p></div><span className="ai-label">AI ASSISTED</span></div>
           <div className="prompt-entry"><textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. Digital team, AI campaign, target technology companies in the US and Europe..." rows={2} /><button className="ai-button" onClick={parsePrompt} disabled={loadingAi || !prompt.trim()}>{loadingAi ? <RefreshCw className="spin" size={16} /> : <Sparkles size={16} />}{loadingAi ? "Interpreting" : "Suggest filters"}</button></div>
           <div className="prompt-foot"><span>Try: <button onClick={() => setPrompt("Technology accounts in United States and United Kingdom, AI campaign, last 90 days")}>Technology in US & UK</button></span><span>Claude never generates Salesforce queries.</span></div>
-        </section>
+        </section>}
 
-        <section className="filter-card">
-          <div className="section-title"><div><div className="section-kicker"><Filter size={14} /> SEARCH CRITERIA</div><h2>Refine your audience</h2></div><button className="text-button" onClick={() => { setFilters(initialFilters); setResult(null); setSelected([]); }}>Reset filters</button></div>
+        {stage !== "contacts" && <section className="filter-card">
+          <div className="section-title"><div><div className="section-kicker"><Filter size={14} /> SEARCH CRITERIA</div><h2>Refine your audience</h2></div><button className="text-button" onClick={() => { setFilters(initialFilters); setResult(null); setAccountOverview(null); setSelected([]); setSelectedAccountIds([]); setStage("filters"); }}>Reset filters</button></div>
           <div className="field-grid">
             <label className="field"><span>Sales team</span><input value={filters.team} onChange={(e) => setFilters({ ...filters, team: e.target.value })} placeholder="Any team" /></label>
             <label className="field"><span>Campaign type</span><input value={filters.campaignType} onChange={(e) => setFilters({ ...filters, campaignType: e.target.value })} placeholder="e.g. AI, Digital" /></label>
@@ -438,13 +438,79 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             />
           </div>
           <div className="filter-actions"><p>Review your filters before querying Salesforce.</p><button className="primary-button" disabled={loading} onClick={find}>{loading ? <RefreshCw size={16} className="spin" /> : <Search size={16} />}{loading ? "Finding accounts..." : "Find accounts"}<ArrowRight size={16} /></button></div>
-        </section>
+        </section>}
 
         {error && <div className="alert error"><X size={16} />{error}</div>}
         {notice && <div className="alert success"><Check size={16} />{notice}</div>}
         {result?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
 
-        {result && <>
+        {stage === "accounts" && accountOverview && (
+          <section className="results-card account-selection-card">
+            <div className="results-heading">
+              <div>
+                <div className="section-kicker"><Building2 size={14} /> STEP 02 · MATCHING ACCOUNTS</div>
+                <h2>Select the Accounts for your campaign</h2>
+                <p>{accountOverview.totalAccounts.toLocaleString()} matching Accounts · {accountOverview.accounts.length.toLocaleString()} shown in this list</p>
+              </div>
+              <div className="account-overview-total">
+                <strong>{selectedAccountIds.length.toLocaleString()}</strong>
+                <small>selected</small>
+              </div>
+            </div>
+
+            {accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? (
+              <section className="metrics-progress account-metrics-progress" aria-live="polite">
+                <div className="metrics-progress-heading">
+                  <span><strong>Calculating contact and engagement counts for these Accounts</strong><small>{accountOverview.metricsProcessed.toLocaleString()} of {accountOverview.metricsTotal.toLocaleString()} Contacts processed</small></span>
+                  <b>{Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%</b>
+                </div>
+                <div className="metrics-progress-track"><i style={{ width: `${Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%` }} /></div>
+              </section>
+            ) : null}
+            {accountOverview.metricsStatus === "failed" && (
+              <div className="alert error"><X size={16} />Could not calculate Account engagement totals: {accountOverview.metricsError || "Unknown error"}. Account selection is available, but counts are incomplete. Refresh the Account search to retry.</div>
+            )}
+
+            <div className="table-wrap">
+              <table className="account-selection-table">
+                <thead><tr>
+                  <th><input type="checkbox" aria-label="Select all displayed Accounts" checked={accountOverview.accounts.length > 0 && accountOverview.accounts.every((account) => selectedAccountIds.includes(account.id))} onChange={(event) => toggleVisibleAccounts(event.target.checked)} /></th>
+                  <th>ACCOUNT</th><th>INDUSTRY</th><th>REGION</th><th>TOTAL CONTACTS</th><th>ENGAGED</th><th>NOT ENGAGED</th>
+                </tr></thead>
+                <tbody>
+                  {accountOverview.accounts.map((account) => (
+                    <tr key={account.id} className={selectedAccountIds.includes(account.id) ? "account-row-selected" : ""}>
+                      <td><input type="checkbox" checked={selectedAccountIds.includes(account.id)} onChange={() => toggleAccount(account.id)} aria-label={`Select ${account.name}`} /></td>
+                      <td><strong className="account-name">{account.name || "Unnamed Account"}</strong></td>
+                      <td><span className="table-text">{account.industry || "—"}</span></td>
+                      <td><span className="table-text">{[account.region, account.state].filter(Boolean).join(", ") || "—"}</span></td>
+                      <td><strong className="account-count">{account.totalContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.totalContacts.toLocaleString()}</strong></td>
+                      <td><span className="account-engaged-count">{account.engagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.engagedContacts.toLocaleString()}</span></td>
+                      <td><span className="account-not-engaged-count">{account.notEngagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.notEngagedContacts.toLocaleString()}</span></td>
+                    </tr>
+                  ))}
+                  {!accountOverview.accounts.length && <tr><td colSpan={7} className="empty-state">No Accounts matched these filters.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="account-selection-footer">
+              <span>{selectedAccountIds.length} selected · Each Account count covers all Contacts on that Account.</span>
+              <div className="account-selection-actions">
+                {accountOverview.nextCursor && <button className="load-more-button" type="button" onClick={loadMoreAccounts} disabled={loadingAccountMore}>
+                  {loadingAccountMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                  {loadingAccountMore ? "Loading..." : "Load 10 more Accounts"}
+                </button>}
+                <button className="primary-button" type="button" onClick={nextToContacts} disabled={!selectedAccountIds.length || loadingNext}>
+                  {loadingNext ? <RefreshCw size={15} className="spin" /> : <Users size={15} />}
+                  {loadingNext ? "Loading contacts..." : `Next · ${selectedAccountIds.length} Accounts`}
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {stage === "contacts" && result && <>
           <section className="metrics-grid">
             <Metric label="Accounts represented" value={result.totalAccounts} icon={<Building2 size={17} />} note="Distinct accounts across all matching contacts" />
             <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note="Full Salesforce audience" />
@@ -467,7 +533,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <div className="alert error"><X size={16} />Full-audience engagement calculation failed: {result.metricsError || "Unknown error"}. The KPI cards are not showing partial-page counts as final totals. Run Find accounts again after resolving the issue.</div>
           )}
           <section className="results-card">
-            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts represented · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching contacts loaded</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
+            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools"><button className="text-button" type="button" onClick={backToAccounts}>← Change Accounts</button><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button></div></div>
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
             <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
             <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id)))} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
