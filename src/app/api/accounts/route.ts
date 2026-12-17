@@ -18,8 +18,6 @@ const querySchema = z.object({
   industry: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
 });
 
-const PAGE_SIZE = 100;
-
 export async function GET(request: NextRequest) {
   const auth = await apiUser(request, "accounts-search");
   if (auth.response || !auth.user) return auth.response;
@@ -44,9 +42,10 @@ export async function GET(request: NextRequest) {
       // Cursor pages use the same fixed field mapping as the search that created the
       // query locator. Rebuild mapping from the signed-in user's current Contact describe.
       const prepared = await prepareContactSearch(client, {
-        team: "", campaignType: "", regions: [], industries: [], lookbackDays: 90,
+        team: "", campaignType: "", regions: [], industries: [], lookbackDays,
       });
       fields = prepared.fields;
+      warnings = prepared.warnings;
     } else {
       const parsed = querySchema.safeParse({
         team: request.nextUrl.searchParams.get("team") ?? "",
