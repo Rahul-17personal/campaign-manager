@@ -22,7 +22,6 @@ type AccountOverviewRow = {
 };
 type AccountListFilters = {
   search: string;
-  industry: string;
   states: string[];
   timeZones: string[];
   hqRegions: string[];
@@ -35,7 +34,7 @@ type AccountListFilters = {
   sortBy: "name" | "contacts-desc" | "contacts-asc" | "engaged-desc" | "engaged-asc" | "not-engaged-desc" | "not-engaged-asc";
 };
 const initialAccountListFilters: AccountListFilters = {
-  search: "", industry: "", states: [], timeZones: [], hqRegions: [],
+  search: "", states: [], timeZones: [], hqRegions: [],
   minContacts: "", maxContacts: "",
   minEngaged: "", maxEngaged: "",
   minNotEngaged: "", maxNotEngaged: "",
@@ -185,7 +184,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     const filtered = accounts.filter((account) => {
       const accountRegion = [account.region, account.state].filter(Boolean).join(", ");
       if (term && ![account.name, account.industry, accountRegion, account.timeZone, account.hqRegion].some((value) => value.toLowerCase().includes(term))) return false;
-      if (accountListFilters.industry && account.industry !== accountListFilters.industry) return false;
       if (accountListFilters.states.length && !accountListFilters.states.includes(account.state)) return false;
       if (accountListFilters.timeZones.length && !accountListFilters.timeZones.includes(account.timeZone)) return false;
       if (accountListFilters.hqRegions.length && !accountListFilters.hqRegions.includes(account.hqRegion)) return false;
@@ -208,23 +206,39 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     });
   }, [accountOverview?.accounts, accountListFilters]);
 
+  const countrySelectionKey = [...filters.countries].sort().join("\u001f");
+
   useEffect(() => {
     let cancelled = false;
     async function loadCountryOptions() {
       setCountryOptionsLoading(true);
       setCountryOptionsError("");
       try {
-        const response = await fetch("/api/accounts/filter-options", { cache: "no-store" });
+        const params = new URLSearchParams();
+        filters.countries.forEach((country) => params.append("country", country));
+        const response = await fetch("/api/accounts/filter-options" + (params.size ? "?" + params.toString() : ""), { cache: "no-store" });
+        const data = await response.json();
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load countries.");
         if (!cancelled) {
           const toOptions = (values: unknown) => Array.isArray(values)
             ? values.filter((value: unknown): value is string => typeof value === "string" && value.trim().length > 0)
             : [];
-          setCountryOptions(toOptions(data.countries));
-          setStateOptions(toOptions(data.states));
-          setTimeZoneOptions(toOptions(data.timeZones));
-          setHqRegionOptions(toOptions(data.hqRegions));
+          const nextCountries = toOptions(data.countries);
+          const nextStates = toOptions(data.states);
+          const nextTimeZones = toOptions(data.timeZones);
+          const nextHqRegions = toOptions(data.hqRegions);
+          setCountryOptions(nextCountries);
+          setStateOptions(nextStates);
+          setTimeZoneOptions(nextTimeZones);
+          setHqRegionOptions(nextHqRegions);
+          // Remove stale dependent selections when the selected Country changes.
+          setAccountListFilters((previous) => ({
+            ...previous,
+            states: previous.states.filter((value) => nextStates.includes(value)),
+            timeZones: previous.timeZones.filter((value) => nextTimeZones.includes(value)),
+            hqRegions: previous.hqRegions.filter((value) => nextHqRegions.includes(value)),
+          }));
         }
       } catch (error) {
         if (!cancelled) {
@@ -236,7 +250,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     }
     void loadCountryOptions();
     return () => { cancelled = true; };
-  }, []);
+  }, [countrySelectionKey]);
 
   useEffect(() => {
     const jobId = result?.metricsJobId;
@@ -698,7 +712,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 placeholder={countryOptionsLoading ? "Loading countries..." : "All countries"}
                 open={openFilter === "countries"}
                 onOpenChange={(open) => setOpenFilter(open ? "countries" : null)}
-                onToggle={(value) => toggleValue("countries", value)}
+                onToggle={(value) => {
+                  toggleValue("countries", value);
+                  setAccountListFilters((previous) => ({ ...previous, states: [], timeZones: [], hqRegions: [] }));
+                }}
               />
               {countryOptionsError && <small className="sub-field-label">{countryOptionsError}</small>}
             </div>
@@ -777,13 +794,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <label className="account-filter-field account-search-field">
                   <span>Account name</span>
                   <div className="account-filter-input-icon"><Search size={13} /><input value={accountListFilters.search} onChange={(event) => updateAccountListFilter("search", event.target.value)} placeholder="Search account, industry, country, timezone or HQ region" /></div>
-                </label>
-                <label className="account-filter-field">
-                  <span>Industry</span>
-                  <select value={accountListFilters.industry} onChange={(event) => updateAccountListFilter("industry", event.target.value)}>
-                    <option value="">All industries</option>
-                    {[...new Set(accountOverview.accounts.map((account) => account.industry).filter(Boolean))].sort().map((industry) => <option key={industry} value={industry}>{industry}</option>)}
-                  </select>
                 </label>
                 <MultiSelectDropdown
                   id="account-states"
