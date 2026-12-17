@@ -117,6 +117,7 @@ export async function POST(request: NextRequest) {
       status: "DRAFT",
       salesforceSyncStatus: "PENDING",
       salesforceCampaignId: null,
+      salesforceCreateAttemptedAt: null,
       salesforceSyncError: null,
       salesforceSyncedAt: null,
       syncStartedAt: null,
