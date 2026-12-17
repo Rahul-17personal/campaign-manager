@@ -207,7 +207,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   }, [accountOverview?.accounts, accountListFilters]);
 
   const countrySelectionKey = [...filters.countries].sort().join("\u001f");
-  const selectedCountriesForOptions = countrySelectionKey ? countrySelectionKey.split("\u001f") : [];
 
   useEffect(() => {
     let cancelled = false;
@@ -216,7 +215,8 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       setCountryOptionsError("");
       try {
         const params = new URLSearchParams();
-        selectedCountriesForOptions.forEach((country) => params.append("country", country));
+        const selectedCountries = countrySelectionKey ? countrySelectionKey.split("\u001f") : [];
+        selectedCountries.forEach((country) => params.append("country", country));
         const query = params.toString();
         const response = await fetch("/api/accounts/filter-options" + (query ? "?" + query : ""), { cache: "no-store" });
         const data = await response.json();
