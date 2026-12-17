@@ -19,6 +19,7 @@ type SearchResponse = {
   accounts: Account[];
   contacts: Contact[];
   totalSize: number;
+  totalAccounts: number;
   loadedCount: number;
   nextCursor: string | null;
   warnings?: string[];
@@ -248,6 +249,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
         {result && <>
           <section className="metrics-grid">
+            <Metric label="Accounts represented" value={result.totalAccounts} icon={<Building2 size={17} />} note="Distinct accounts across all matching contacts" />
             <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note={`${result.contacts.length.toLocaleString()} loaded so far`} />
             <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note="Among loaded contacts" />
             <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note="Among loaded contacts" />
