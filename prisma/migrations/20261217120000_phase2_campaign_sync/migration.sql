@@ -19,5 +19,3 @@ ALTER TABLE "CampaignContact"
 CREATE INDEX "Campaign_userId_salesforceSyncStatus_idx"
   ON "Campaign"("userId", "salesforceSyncStatus");
 
-CREATE INDEX "CampaignContact_campaignId_status_idx"
-  ON "CampaignContact"("campaignId", "status");
