@@ -88,10 +88,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const fromTime = new Date(Date.parse(createAttemptAt) - 2 * 60 * 1000).toISOString();
       const throughTime = new Date(Date.parse(createAttemptAt) + 10 * 60 * 1000).toISOString();
-      const campaignFieldValues = campaign.salesforceFields ?? {};
-      const campaignOwnerId = typeof campaignFieldValues.OwnerId === "string"
-        ? campaignFieldValues.OwnerId
-        : auth.user.salesforceUserId;
+      // Never trust a Campaign Owner supplied by an old local draft. The
+      // connected Salesforce user is the only permitted Campaign Owner.
+      const campaignFieldValues = Object.fromEntries(
+        Object.entries(campaign.salesforceFields ?? {}).filter(([field]) => field !== "OwnerId"),
+      );
+      const campaignOwnerId = auth.user.salesforceUserId;
       const existingCampaign = await client.query<SfRecord>(
         "SELECT Id FROM Campaign WHERE Name = " + soqlLiteral(campaign.name)
           + " AND OwnerId = " + soqlLiteral(campaignOwnerId)
@@ -112,7 +114,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           Name: campaign.name,
           ...campaignFieldValues,
         };
-        if (!values.OwnerId && describe.fields.some((field) => field.name === "OwnerId" && field.createable)) {
+        if (describe.fields.some((field) => field.name === "OwnerId" && field.createable)) {
           values.OwnerId = auth.user.salesforceUserId;
         }
         const created = await client.createRecord<{ id: string; success: boolean; errors?: unknown[] }>(
