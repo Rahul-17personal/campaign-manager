@@ -122,7 +122,7 @@ const initialFilters: Filters = {
 };
 
 function splitFilterValues(value: string) {
-  return [...new Set(value.split(/[,;\\n]/).map((item) => item.trim()).filter(Boolean))];
+  return [...new Set(value.split(/[,;\n]/).map((item) => item.trim()).filter(Boolean))];
 }
 
 export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
