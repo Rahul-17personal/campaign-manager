@@ -52,11 +52,7 @@ function cleanupJobs() {
 }
 
 function sinceValues(lookbackDays: number) {
-  const since = new Date(Date.now() - lookbackDays * 86_400_000);
-  return {
-    dateTime: since.toISOString(),
-    date: since.toISOString().slice(0, 10),
-  };
+  return new Date(Date.now() - lookbackDays * 86_400_000).toISOString();
 }
 
 async function queryGroupedTaskContacts(
@@ -109,7 +105,7 @@ async function processContactBatch(
   const [emailTasks, callTasks, otherTasks, emailMessages] = await Promise.all([
     queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype = 'Email'"),
     queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype = 'Call'"),
-    queryGroupedTaskContacts(client, contactIds, since, "(TaskSubtype = NULL OR TaskSubtype NOT IN ('Email', 'Call'))"),
+    queryGroupedTaskContacts(client, contactIds, since, "(TaskSubtype = null OR TaskSubtype NOT IN ('Email', 'Call'))"),
     queryEmailMessageContacts(client, contactIds, since),
   ]);
 
@@ -164,7 +160,7 @@ export function startAudienceMetricsJob(args: {
         METRICS_CURSOR_PAGE_SIZE,
       );
 
-      const { dateTime } = sinceValues(args.lookbackDays);
+      const since = sinceValues(args.lookbackDays);
       const sets = {
         email: new Set<string>(),
         calls: new Set<string>(),
@@ -175,7 +171,7 @@ export function startAudienceMetricsJob(args: {
       let page = cursorPage;
       while (true) {
         const ids = page.records.map((contact) => contact.Id);
-        await processContactBatch(args.client, ids, dateTime, sets);
+        await processContactBatch(args.client, ids, since, sets);
         job.processedContacts += page.records.length;
         job.progressPercent = job.totalContacts === 0
           ? 100
