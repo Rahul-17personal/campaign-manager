@@ -4,8 +4,6 @@ import { calculateEngagement } from "@/lib/salesforce/engagement";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 
-export const MAX_CAMPAIGN_CONTACTS = 50;
-
 export type EligibleCampaignContact = {
   salesforceContactId: string;
   salesforceAccountId: string | null;
