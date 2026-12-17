@@ -111,7 +111,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         });
 
         if (data.status === "queued" || data.status === "running") {
-          timeout = setTimeout(poll, 1200);
+          timeout = setTimeout(poll, 2000);
         }
       } catch (error) {
         if (cancelled) return;
@@ -170,7 +170,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             }),
           };
         });
-        if (data.status === "queued" || data.status === "running") timeout = setTimeout(poll, 1200);
+        if (data.status === "queued" || data.status === "running") timeout = setTimeout(poll, 2000);
       } catch (error) {
         if (cancelled) return;
         setAccountOverview((previous) => previous?.metricsJobId === jobId
