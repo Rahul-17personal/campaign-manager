@@ -338,3 +338,105 @@
   .account-filter-grid>.account-range-filters-left{grid-template-columns:minmax(0,1fr)}
   .account-filter-grid>.account-sort-field{justify-self:stretch;width:100%}
 }
+
+/* Phase 2 campaign save and Salesforce sync panel */
+.campaign-save-card{
+  margin-top:16px;
+  padding:15px 16px;
+  border:1px solid #dce5f4;
+  border-radius:10px;
+  background:linear-gradient(145deg,#fbfcff 0%,#f6f8fd 100%);
+}
+.campaign-save-heading{
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:14px;
+}
+.campaign-save-heading h3{
+  margin:5px 0 3px;
+  font:800 14px Manrope;
+  color:#1c2a40;
+}
+.campaign-save-heading p{
+  margin:0;
+  color:#8490a3;
+  font-size:10px;
+}
+.campaign-batch-count{
+  flex:0 0 auto;
+  min-width:54px;
+  padding:7px 9px;
+  border:1px solid #d5e1fb;
+  border-radius:8px;
+  background:#fff;
+  color:#315eea;
+  font:800 13px Manrope;
+  text-align:center;
+}
+.campaign-save-controls{
+  display:grid;
+  grid-template-columns:minmax(220px,1fr) auto;
+  align-items:end;
+  gap:12px;
+  margin-top:13px;
+}
+.campaign-save-controls .field{margin:0}
+.campaign-save-controls .field input{height:39px}
+.campaign-save-button{
+  min-width:168px;
+  height:39px;
+  padding:0 15px;
+  font-size:11px;
+}
+.campaign-save-button:disabled{opacity:.48;cursor:not-allowed;transform:none}
+.campaign-save-help{
+  display:block;
+  margin-top:7px;
+  color:#8592a5;
+  font-size:10px;
+}
+.campaign-saved-state{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-top:12px;
+  padding:10px 12px;
+  border:1px solid #dbe9e2;
+  border-radius:8px;
+  background:#f5fbf7;
+}
+.campaign-saved-state>div{display:grid;gap:3px;min-width:0}
+.campaign-saved-state strong{font-size:11px;color:#265d49}
+.campaign-saved-state small{font-size:9px;color:#718f82;overflow-wrap:anywhere}
+.campaign-sync-badge{
+  flex:0 0 auto;
+  border-radius:999px;
+  padding:5px 8px;
+  background:#fff4df;
+  color:#906318;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.35px;
+}
+.campaign-sync-badge.synced{background:#e7f6ed;color:#247449}
+.campaign-sync-result{
+  display:grid;
+  gap:4px;
+  margin-top:9px;
+  padding:10px 12px;
+  border:1px solid #d6eade;
+  border-radius:8px;
+  background:#f2faf5;
+  color:#246348;
+  font-size:10px;
+}
+.campaign-sync-result strong{font-size:11px}
+.campaign-sync-result small{color:#718f82;overflow-wrap:anywhere}
+.campaign-sync-result.partial{border-color:#f0ddb4;background:#fff9ed;color:#896019}
+@media(max-width:650px){
+  .campaign-save-controls{grid-template-columns:1fr}
+  .campaign-save-button{width:100%}
+  .campaign-saved-state{align-items:flex-start;flex-direction:column}
+}
