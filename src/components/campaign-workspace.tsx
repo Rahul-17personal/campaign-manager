@@ -530,6 +530,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       selectionTouchedRef.current = false;
       setEmailEligibility(null);
       setCallEligibility(null);
+      setSavedCampaign(null);
+      setCampaignSyncResult(null);
+      setCampaignName("");
       setResult(initialResult);
       setStage("contacts");
       setTab("all");
@@ -677,6 +680,8 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   async function checkChannelEligibility(channel: "email" | "call") {
     if (!selected.length || checkingChannel) return;
     setCheckingChannel(channel);
+    setSavedCampaign(null);
+    setCampaignSyncResult(null);
     setError("");
     if (channel === "email") setEmailEligibility(null);
     else setCallEligibility(null);
@@ -795,7 +800,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       <div className="side-brand"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></div>
       <div className="workspace-label">WORKSPACE</div>
       <a className="nav-link active"><Search size={17} /> Discover contacts</a>
-      <a className="nav-link disabled"><Mail size={17} /> Email campaigns <span className="soon">Soon</span></a>
+      <a className="nav-link" href="/campaigns"><Mail size={17} /> Email campaigns</a>
       <a className="nav-link disabled"><Phone size={17} /> Calling campaigns <span className="soon">Soon</span></a>
       <div className="sidebar-bottom">
         <div className="help-link"><CircleHelp size={16} /> Help & setup</div>
