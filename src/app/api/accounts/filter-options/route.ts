@@ -13,35 +13,52 @@ export async function GET(request: Request) {
   if (auth.response || !auth.user) return auth.response;
 
   try {
-    const countryField = sfFields.account.region;
-    if (!FIELD.test(countryField)) throw new Error("Invalid Salesforce country field mapping.");
+    const fields = {
+      countries: sfFields.account.region,
+      states: sfFields.account.state,
+      timeZones: sfFields.account.timeZone,
+      hqRegions: sfFields.account.hqRegion,
+    };
+    for (const field of Object.values(fields)) {
+      if (!FIELD.test(field)) throw new Error("Invalid Salesforce Account filter field mapping.");
+    }
 
     const client = await SalesforceClient.forUser(auth.user.id);
-    // Use Salesforce's distinct Account country values rather than a hard-coded
-    // country list or the first page of Accounts.
-    const result = await client.queryAggregate<Record<string, unknown>>(
-      `SELECT ${countryField} FROM Account
-       WHERE ${countryField} != null
-       GROUP BY ${countryField}
-       ORDER BY ${countryField}`,
-    );
-    const countries = [...new Set(
-      result.records
-        .map((record) => String(record[countryField] ?? "").trim())
-        .filter(Boolean),
-    )];
+
+    async function getDistinctValues(field: string) {
+      const result = await client.queryAggregate<Record<string, unknown>>(
+        `SELECT ${field} FROM Account
+         WHERE ${field} != null
+         GROUP BY ${field}
+         ORDER BY ${field}`,
+      );
+      return [...new Set(
+        result.records
+          .map((record) => String(record[field] ?? "").trim())
+          .filter(Boolean),
+      )];
+    }
+
+    // Fetch full-org distinct values, not only options present in the first
+    // 100 Account rows loaded into the browser.
+    const [countries, states, timeZones, hqRegions] = await Promise.all([
+      getDistinctValues(fields.countries),
+      getDistinctValues(fields.states),
+      getDistinctValues(fields.timeZones),
+      getDistinctValues(fields.hqRegions),
+    ]);
 
     return NextResponse.json(
-      { countries },
+      { countries, states, timeZones, hqRegions },
       { headers: { "Cache-Control": "no-store, max-age=0" } },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to load Account countries.";
-    log("error", "Account country options failed", { error: message });
+    const message = error instanceof Error ? error.message : "Unable to load Account filter options.";
+    log("error", "Account filter options failed", { error: message });
     return NextResponse.json(
       { error: message === "Salesforce authorization expired. Please sign in again."
         ? message
-        : "Could not load Country options from Salesforce. Check access to the configured Account country field." },
+        : "Could not load Account filter options from Salesforce. Check access to the configured Country, State, Time Zone and HQ Region fields." },
       { status: 502 },
     );
   }
