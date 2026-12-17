@@ -650,7 +650,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       const response = await fetch("/api/campaigns/eligibility", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ channel, contactIds: selected }),
+        body: JSON.stringify({ channel, contactIds: selected, lookbackDays: filters.lookbackDays }),
         cache: "no-store",
       });
       const data = await response.json();
