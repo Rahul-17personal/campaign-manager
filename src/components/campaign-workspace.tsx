@@ -1217,17 +1217,116 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 </div>
                 <span className="campaign-batch-count">{selected.length} / {MAX_CAMPAIGN_CONTACTS}</span>
               </div>
-              <div className="campaign-save-controls">
-                <label className="field">
-                  <span>Campaign name</span>
+              {campaignMetadataLoading && <div className="campaign-save-help">Loading Campaign fields and picklist values from Salesforce...</div>}
+              {campaignMetadataError && <div className="campaign-metadata-error">{campaignMetadataError}</div>}
+              {campaignMetadata && !campaignMetadata.objectCreateable && (
+                <div className="campaign-metadata-error">Your Salesforce user does not have permission to create Campaign records.</div>
+              )}
+              <div className="campaign-details-grid">
+                <label className="field campaign-name-field">
+                  <span>Campaign Name *</span>
                   <input
                     value={campaignName}
                     onChange={(event) => { setCampaignName(event.target.value); setSavedCampaign(null); setCampaignSyncResult(null); }}
                     maxLength={80}
-                    placeholder="e.g. India fintech outreach · December"
+                    placeholder="e.g. Testing purpose"
                     disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}
                   />
+                  <small>This exact name will appear in Salesforce. No internal prefix will be added.</small>
                 </label>
+                <label className="field">
+                  <span>Type *</span>
+                  <select
+                    value={campaignDetails.type}
+                    onChange={(event) => setCampaignDetails((previous) => ({ ...previous, type: event.target.value }))}
+                    disabled={!campaignMetadata?.fields.Type?.available || Boolean(savedCampaign) || savingCampaign || syncingCampaign}
+                  >
+                    <option value="">Select Campaign Type</option>
+                    {(campaignMetadata?.fields.Type?.picklistValues ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Status *</span>
+                  <select
+                    value={campaignDetails.status}
+                    onChange={(event) => setCampaignDetails((previous) => ({ ...previous, status: event.target.value }))}
+                    disabled={!campaignMetadata?.fields.Status?.available || Boolean(savedCampaign) || savingCampaign || syncingCampaign}
+                  >
+                    <option value="">Select Campaign Status</option>
+                    {(campaignMetadata?.fields.Status?.picklistValues ?? []).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <label className="campaign-active-field">
+                  <input
+                    type="checkbox"
+                    checked={campaignDetails.isActive}
+                    onChange={(event) => setCampaignDetails((previous) => ({ ...previous, isActive: event.target.checked }))}
+                    disabled={!campaignMetadata?.fields.IsActive?.available || Boolean(savedCampaign) || savingCampaign || syncingCampaign}
+                  />
+                  <span><strong>Active</strong><small>Campaign is active in Salesforce</small></span>
+                </label>
+                <div className="campaign-owner-field">
+                  <span>Campaign Owner</span>
+                  <strong>{campaignMetadata?.campaignOwner || username}</strong>
+                  <small>Defaults to the connected Salesforce user</small>
+                </div>
+                {campaignMetadata?.fields.StartDate?.available && (
+                  <label className="field">
+                    <span>Start Date</span>
+                    <input type="date" value={campaignDetails.startDate} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, startDate: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} />
+                  </label>
+                )}
+                {campaignMetadata?.fields.EndDate?.available && (
+                  <label className="field">
+                    <span>End Date</span>
+                    <input type="date" value={campaignDetails.endDate} min={campaignDetails.startDate || undefined} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, endDate: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} />
+                  </label>
+                )}
+                {campaignMetadata?.fields.ParentId?.available && (
+                  <label className="field">
+                    <span>Parent Campaign</span>
+                    <select value={campaignDetails.parentId} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, parentId: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
+                      <option value="">No parent campaign</option>
+                      {campaignMetadata.parentCampaigns.map((parent) => <option key={parent.id} value={parent.id}>{parent.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                {campaignMetadata?.fields.CurrencyIsoCode?.available && campaignMetadata.fields.CurrencyIsoCode.picklistValues.length > 0 && (
+                  <label className="field">
+                    <span>Campaign Currency</span>
+                    <select value={campaignDetails.currencyIsoCode} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, currencyIsoCode: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
+                      <option value="">Use Salesforce default currency</option>
+                      {campaignMetadata.fields.CurrencyIsoCode.picklistValues.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
+                  </label>
+                )}
+                {campaignMetadata?.fields.Description?.available && (
+                  <label className="field campaign-description-field">
+                    <span>Description</span>
+                    <textarea rows={3} maxLength={32000} value={campaignDetails.description} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, description: event.target.value }))} placeholder="Describe the purpose and audience of this campaign..." disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} />
+                  </label>
+                )}
+              </div>
+              {(campaignMetadata?.fields.BudgetedCost?.available || campaignMetadata?.fields.ActualCost?.available || campaignMetadata?.fields.ExpectedResponse?.available || campaignMetadata?.fields.ExpectedRevenue?.available) && (
+                <div className="campaign-planning-section">
+                  <div className="campaign-planning-heading"><strong>Planning</strong><span>Optional forecast and budget details</span></div>
+                  <div className="campaign-planning-grid">
+                    {campaignMetadata?.fields.BudgetedCost?.available && (
+                      <label className="field"><span>Budgeted Cost in Campaign</span><input type="number" min="0" step="0.01" value={campaignDetails.budgetedCost} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, budgetedCost: event.target.value }))} placeholder="0.00" disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} /></label>
+                    )}
+                    {campaignMetadata?.fields.ActualCost?.available && (
+                      <label className="field"><span>Actual Cost in Campaign</span><input type="number" min="0" step="0.01" value={campaignDetails.actualCost} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, actualCost: event.target.value }))} placeholder="0.00" disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} /></label>
+                    )}
+                    {campaignMetadata?.fields.ExpectedResponse?.available && (
+                      <label className="field"><span>Expected Response (%)</span><input type="number" min="0" max="100" step="0.01" value={campaignDetails.expectedResponse} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, expectedResponse: event.target.value }))} placeholder="0.00" disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} /></label>
+                    )}
+                    {campaignMetadata?.fields.ExpectedRevenue?.available && (
+                      <label className="field"><span>Expected Revenue in Campaign</span><input type="number" min="0" step="0.01" value={campaignDetails.expectedRevenue} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, expectedRevenue: event.target.value }))} placeholder="0.00" disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} /></label>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div className="campaign-save-actions">
                 {!savedCampaign ? (
                   <button
                     className="primary-button campaign-save-button"
