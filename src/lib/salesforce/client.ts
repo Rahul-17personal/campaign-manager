@@ -69,6 +69,39 @@ export class SalesforceClient {
     );
   }
 
+  async createRecord<T extends { id?: string; success?: boolean; errors?: unknown[] }>(
+    objectName: string,
+    values: Record<string, unknown>,
+  ): Promise<T> {
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
+      throw new Error("Invalid Salesforce object API name.");
+    }
+    return this.request<T>(`/services/data/${env.SALESFORCE_API_VERSION}/sobjects/${objectName}`, {
+      method: "POST",
+      body: JSON.stringify(values),
+    });
+  }
+
+  async createRecords<T extends { id?: string; success?: boolean; errors?: unknown[] }>(
+    objectName: string,
+    records: Array<Record<string, unknown>>,
+  ): Promise<T[]> {
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
+      throw new Error("Invalid Salesforce object API name.");
+    }
+    if (!records.length) return [];
+    return this.request<T[]>(`/services/data/${env.SALESFORCE_API_VERSION}/composite/sobjects`, {
+      method: "POST",
+      body: JSON.stringify({
+        allOrNone: false,
+        records: records.map((record) => ({
+          attributes: { type: objectName },
+          ...record,
+        })),
+      }),
+    });
+  }
+
   async queryAllPages<T extends SfRecord>(soql: string, maxRecords = 5000): Promise<T[]> {
     const first = await this.query<T>(soql);
     const records = [...first.records];
