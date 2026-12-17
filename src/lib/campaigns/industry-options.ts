@@ -42,6 +42,7 @@ export const SALESFORCE_INDUSTRIES = [
   "Hospitality/Tourism",
   "Media & Entertainment",
   "Banking & Financial Services",
+  "Biotechnology",
   "Airlines/Aviation",
   "Building Materials",
   "Oil & Energy",
