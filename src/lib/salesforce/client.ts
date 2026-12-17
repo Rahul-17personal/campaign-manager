@@ -60,11 +60,27 @@ export class SalesforceClient {
     );
   }
 
-  async describeObject(objectName: string): Promise<{ fields: Array<{ name: string; label: string }> }> {
+  async describeObject(objectName: string): Promise<{
+    createable?: boolean;
+    updateable?: boolean;
+    fields: Array<{
+      name: string;
+      label: string;
+      type?: string;
+      createable?: boolean;
+      updateable?: boolean;
+      nillable?: boolean;
+      length?: number;
+      precision?: number;
+      scale?: number;
+      picklistValues?: Array<{ active: boolean; label: string; value: string; defaultValue?: boolean }>;
+      referenceTo?: string[];
+    }>;
+  }> {
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
       throw new Error("Invalid Salesforce object API name.");
     }
-    return this.request<{ fields: Array<{ name: string; label: string }> }>(
+    return this.request(
       `/services/data/${env.SALESFORCE_API_VERSION}/sobjects/${objectName}/describe`,
     );
   }
