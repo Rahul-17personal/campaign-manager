@@ -22,6 +22,11 @@ type SearchResponse = {
   totalAccounts: number;
   loadedCount: number;
   nextCursor: string | null;
+  metricsJobId: string | null;
+  metricsStatus: "queued" | "running" | "completed" | "failed";
+  metricsProcessed: number;
+  metricsTotal: number;
+  metricsError?: string;
   warnings?: string[];
   summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
 };
@@ -56,6 +61,56 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     if (term) items = items.filter((c) => [c.name, c.email, c.phone, c.title].some((v) => v.toLowerCase().includes(term)));
     return items;
   }, [result, tab, search]);
+
+  useEffect(() => {
+    const jobId = result?.metricsJobId;
+    if (!jobId || result?.metricsStatus === "completed" || result?.metricsStatus === "failed") return;
+
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/accounts/metrics?jobId=${encodeURIComponent(jobId)}`, {
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not retrieve audience analytics status.");
+        if (cancelled) return;
+
+        setResult((previous) => {
+          if (!previous || previous.metricsJobId !== jobId) return previous;
+          return {
+            ...previous,
+            metricsStatus: data.status,
+            metricsProcessed: data.processedContacts,
+            metricsTotal: data.totalContacts,
+            summary: data.summary ?? previous.summary,
+            ...(data.error ? { metricsError: data.error } : {}),
+          };
+        });
+
+        if (data.status === "queued" || data.status === "running") {
+          timeout = setTimeout(poll, 1200);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setResult((previous) => previous?.metricsJobId === jobId
+          ? {
+              ...previous,
+              metricsStatus: "failed",
+              metricsError: error instanceof Error ? error.message : "Audience analytics failed.",
+            }
+          : previous);
+      }
+    };
+
+    timeout = setTimeout(poll, 500);
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [result?.metricsJobId]);
 
   function toggleValue(key: "regions" | "industries" | "industryGroups", value: string) {
     setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
@@ -150,16 +205,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           loadedCount: mergedContacts.length,
           nextCursor: data.nextCursor,
           warnings: [...new Set([...(previous.warnings ?? []), ...(data.warnings ?? [])])],
-          summary: {
-            totalContacts: mergedContacts.length,
-            engaged: mergedContacts.filter((contact) => contact.engaged).length,
-            notEngaged: mergedContacts.filter((contact) => !contact.engaged).length,
-            emailEngaged: mergedContacts.filter((contact) => contact.engagement.emailEngaged).length,
-            callEngaged: mergedContacts.filter((contact) => contact.engagement.callEngaged).length,
-            taskEngaged: mergedContacts.filter((contact) => contact.engagement.taskEngaged).length,
-            excludedFromEmail: mergedContacts.filter((contact) => contact.hasOptedOutOfEmail).length,
-            excludedFromCalling: mergedContacts.filter((contact) => contact.doNotCall).length,
-          },
         };
       });
       setNotice(`Loaded additional contacts. ${Math.min(result.contacts.length + data.contacts.length, result.totalSize).toLocaleString()} of ${result.totalSize.toLocaleString()} loaded.`);
@@ -250,13 +295,25 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         {result && <>
           <section className="metrics-grid">
             <Metric label="Accounts represented" value={result.totalAccounts} icon={<Building2 size={17} />} note="Distinct accounts across all matching contacts" />
-            <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note={`${result.contacts.length.toLocaleString()} loaded so far`} />
-            <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note={`${result.summary.engaged.toLocaleString()} of ${result.contacts.length.toLocaleString()} evaluated`} />
-            <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note={`${result.summary.notEngaged.toLocaleString()} of ${result.contacts.length.toLocaleString()} evaluated`} />
-            <Metric label="Email activity" value={result.summary.emailEngaged} icon={<Mail size={17} />} note={`Among ${result.contacts.length.toLocaleString()} evaluated`} />
-            <Metric label="Call activity" value={result.summary.callEngaged} icon={<Phone size={17} />} note={`Among ${result.contacts.length.toLocaleString()} evaluated`} />
-            <Metric label="Other tasks" value={result.summary.taskEngaged} icon={<Check size={17} />} note={`Among ${result.contacts.length.toLocaleString()} evaluated`} />
+            <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note="Full Salesforce audience" />
+            <Metric label="Engaged contacts" value={result.metricsStatus === "completed" ? result.summary.engaged : "Calculating…"} icon={<Activity size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : "Full-audience calculation"} />
+            <Metric label="Not engaged" value={result.metricsStatus === "completed" ? result.summary.notEngaged : "Calculating…"} icon={<Users size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : "Full-audience calculation"} />
+            <Metric label="Email activity" value={result.metricsStatus === "completed" ? result.summary.emailEngaged : "Calculating…"} icon={<Mail size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with email activity" : "Full-audience calculation"} />
+            <Metric label="Call activity" value={result.metricsStatus === "completed" ? result.summary.callEngaged : "Calculating…"} icon={<Phone size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with call activity" : "Full-audience calculation"} />
+            <Metric label="Other tasks" value={result.metricsStatus === "completed" ? result.summary.taskEngaged : "Calculating…"} icon={<Check size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with other tasks" : "Full-audience calculation"} />
           </section>
+          {result.metricsStatus === "queued" || result.metricsStatus === "running" ? (
+            <section className="metrics-progress" aria-live="polite">
+              <div className="metrics-progress-heading">
+                <span><strong>Calculating engagement across the full audience</strong><small>{result.metricsProcessed.toLocaleString()} of {result.metricsTotal.toLocaleString()} Contacts processed</small></span>
+                <b>{Math.floor(result.metricsTotal ? result.metricsProcessed / result.metricsTotal * 100 : 0)}%</b>
+              </div>
+              <div className="metrics-progress-track"><i style={{ width: `${Math.floor(result.metricsTotal ? result.metricsProcessed / result.metricsTotal * 100 : 0)}%` }} /></div>
+            </section>
+          ) : null}
+          {result.metricsStatus === "failed" && (
+            <div className="alert error"><X size={16} />Full-audience engagement calculation failed: {result.metricsError || "Unknown error"}. The KPI cards are not showing partial-page counts as final totals. Run Find accounts again after resolving the issue.</div>
+          )}
           <section className="results-card">
             <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts represented · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching contacts loaded</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
@@ -284,8 +341,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   </main>;
 }
 
-function Metric({ label, value, icon, note }: { label: string; value: number; icon: React.ReactNode; note: string }) {
-  return <div className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{value.toLocaleString()}</strong><small>{note}</small></div>;
+function Metric({ label, value, icon, note }: { label: string; value: number | string; icon: React.ReactNode; note: string }) {
+  const displayValue = typeof value === "number" ? value.toLocaleString() : value;
+  return <div className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{displayValue}</strong><small>{note}</small></div>;
 }
 function Engagement({ contact }: { contact: Contact }) {
   if (!contact.engaged) return <span className="status-badge neutral">Not engaged</span>;
