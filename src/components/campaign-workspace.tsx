@@ -156,12 +156,17 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             ...(data.error ? { metricsError: data.error } : {}),
             accounts: previous.accounts.map((account) => {
               const metrics = byAccount[account.id];
-              return metrics ? {
-                ...account,
-                totalContacts: metrics.totalContacts,
-                engagedContacts: metrics.engagedContacts,
-                notEngagedContacts: metrics.notEngagedContacts,
-              } : account;
+              if (metrics) {
+                return {
+                  ...account,
+                  totalContacts: metrics.totalContacts,
+                  engagedContacts: metrics.engagedContacts,
+                  notEngagedContacts: metrics.notEngagedContacts,
+                };
+              }
+              return data.status === "completed"
+                ? { ...account, totalContacts: 0, engagedContacts: 0, notEngagedContacts: 0 }
+                : account;
             }),
           };
         });
@@ -271,16 +276,27 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   }
 
   function toggleAccount(id: string) {
+    const isAlreadySelected = selectedAccountIds.includes(id);
+    if (!isAlreadySelected && selectedAccountIds.length >= 50) {
+      setError("You can select up to 50 Accounts for one contact discovery batch.");
+      return;
+    }
     setSelectedAccountIds((previous) => previous.includes(id)
       ? previous.filter((value) => value !== id)
       : [...previous, id]);
+    setError("");
   }
 
   function toggleVisibleAccounts(checked: boolean) {
     const visibleIds = accountOverview?.accounts.map((account) => account.id) ?? [];
+    if (checked && new Set([...selectedAccountIds, ...visibleIds]).size > 50) {
+      setError("You can select up to 50 Accounts for one contact discovery batch. Select fewer Accounts or deselect some first.");
+      return;
+    }
     setSelectedAccountIds((previous) => checked
       ? [...new Set([...previous, ...visibleIds])]
       : previous.filter((id) => !visibleIds.includes(id)));
+    setError("");
   }
 
   async function nextToContacts() {
