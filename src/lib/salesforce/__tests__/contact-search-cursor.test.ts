@@ -43,6 +43,24 @@ describe("Salesforce contact search cursor", () => {
     expect(client.queryMore).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps Account overview cursors separate from Contact table cursors", async () => {
+    const client = { queryMore: vi.fn() };
+    const accountPage = await createContactSearchCursor(
+      "user-1",
+      { records: [{ Id: "001000000000001" }], totalSize: 1, done: true },
+      client as never,
+      10,
+      "accounts",
+    );
+
+    await expect(
+      readContactSearchCursor(accountPage.nextCursor ?? "missing", "user-1", client as never),
+    ).rejects.toThrow("SEARCH_CURSOR_SCOPE_MISMATCH");
+    await expect(
+      readContactSearchCursor(accountPage.nextCursor ?? "missing", "user-1", client as never, "accounts"),
+    ).resolves.toMatchObject({ records: [{ Id: "001000000000001" }], nextCursor: null });
+  });
+
   it("does not allow a different authenticated user to use a search cursor", async () => {
     const client = { queryMore: vi.fn() };
     const first = await createContactSearchCursor(
