@@ -953,6 +953,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 </button>
               </div>
             </div>
+            <p className="eligibility-policy-note">
+              Eligibility excludes Contacts with logged email, call or other task activity within the selected {filters.lookbackDays}-day engagement window.
+            </p>
             <div className="selection-summary-grid">
               <div className="selection-summary-item">
                 <small>Selected</small>
