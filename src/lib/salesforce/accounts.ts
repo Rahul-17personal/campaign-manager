@@ -3,7 +3,7 @@ import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 import type { CampaignFilters } from "@/lib/campaigns/filter-schema";
 
 export type ContactSearchRecord = SfRecord & {
-  AccountId?: string;
+  AccountId?: string | null;
   Name?: string;
   FirstName?: string;
   LastName?: string;
