@@ -54,3 +54,14 @@
 .multi-select-select-all input{margin:0;flex:none}
 .multi-select-select-all small{margin-left:auto;color:#9aa4b3;font-size:9px;font-weight:500}
 .multi-select-select-all input:disabled{cursor:not-allowed}
+
+
+.load-more-button{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  border:1px solid #cbd7ff;background:#f4f6ff;color:#315eea;
+  border-radius:7px;padding:9px 12px;font-size:9px;font-weight:700;
+  white-space:nowrap
+}
+.load-more-button:hover:not(:disabled){background:#eaf0ff;border-color:#aebfff}
+.load-more-button:disabled{opacity:.6;cursor:wait}
+@media(max-width:760px){.load-more-button{width:100%}}
