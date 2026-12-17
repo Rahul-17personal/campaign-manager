@@ -458,6 +458,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
         {error && <div className="alert error"><X size={16} />{error}</div>}
         {notice && <div className="alert success"><Check size={16} />{notice}</div>}
+        {accountOverview?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
         {result?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
 
         {stage === "accounts" && accountOverview && (
@@ -512,9 +513,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <div className="account-selection-footer">
               <span>{selectedAccountIds.length} selected · Each Account count covers all Contacts on that Account.</span>
               <div className="account-selection-actions">
-                {accountOverview.nextCursor && <button className="load-more-button" type="button" onClick={loadMoreAccounts} disabled={loadingAccountMore}>
+                {accountOverview.nextCursor && <button className="load-more-button" type="button" onClick={loadMoreAccounts} disabled={loadingAccountMore || accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running"}>
                   {loadingAccountMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
-                  {loadingAccountMore ? "Loading..." : "Load 10 more Accounts"}
+                  {loadingAccountMore ? "Loading..." : accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? "Calculating current Accounts..." : "Load 10 more Accounts"}
                 </button>}
                 <button className="primary-button" type="button" onClick={nextToContacts} disabled={!selectedAccountIds.length || loadingNext}>
                   {loadingNext ? <RefreshCw size={15} className="spin" /> : <Users size={15} />}
