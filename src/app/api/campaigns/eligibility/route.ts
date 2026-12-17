@@ -5,12 +5,13 @@ import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 import { evaluateContactEligibility } from "@/lib/campaigns/contact-eligibility";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
+import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/validate-email-selection";
 
 export const runtime = "nodejs";
 
 const requestSchema = z.object({
   channel: z.enum(["email", "call"]),
-  contactIds: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).min(1).max(1000),
+  contactIds: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).min(1).max(MAX_CAMPAIGN_CONTACTS),
   lookbackDays: z.number().int().min(1).max(730).default(90),
 }).superRefine((value, context) => {
   if (new Set(value.contactIds).size !== value.contactIds.length) {
