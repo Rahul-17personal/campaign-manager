@@ -75,10 +75,28 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     setLoading(true); setError(""); setNotice(""); setSelected([]);
     try {
       const params = new URLSearchParams({ team: filters.team, campaignType: filters.campaignType, lookbackDays: String(filters.lookbackDays) });
-      filters.regions.forEach((v) => params.append("region", v));
-      const groupedIndustries = filters.industryGroups.flatMap((group) => INDUSTRIES_BY_GROUP[group as keyof typeof INDUSTRIES_BY_GROUP] ?? []);
+      // Selecting every option means "All", not an IN filter limited to the
+      // currently displayed choices. This also allows other Salesforce countries
+      // and Industry values outside this UI's convenience list.
+      const allRegionsSelected = regions.length > 0 && filters.regions.length === regions.length;
+      if (!allRegionsSelected) {
+        filters.regions.forEach((value) => params.append("region", value));
+      }
+
+      const allIndustryGroupsSelected =
+        INDUSTRY_GROUPS.length > 0 && filters.industryGroups.length === INDUSTRY_GROUPS.length;
+      const allIndividualIndustriesSelected =
+        SALESFORCE_INDUSTRIES.length > 0 && filters.industries.length === SALESFORCE_INDUSTRIES.length;
+      const groupedIndustries = filters.industryGroups.flatMap(
+        (group) => INDUSTRIES_BY_GROUP[group as keyof typeof INDUSTRIES_BY_GROUP] ?? [],
+      );
       const selectedIndustries = [...new Set([...filters.industries, ...groupedIndustries])];
-      selectedIndustries.forEach((v) => params.append("industry", v));
+      const allKnownIndustriesSelected =
+        SALESFORCE_INDUSTRIES.every((industry) => selectedIndustries.includes(industry));
+
+      if (!allIndustryGroupsSelected && !allIndividualIndustriesSelected && !allKnownIndustriesSelected) {
+        selectedIndustries.forEach((value) => params.append("industry", value));
+      }
       const response = await fetch("/api/accounts?" + params.toString());
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Salesforce search failed.");
@@ -332,11 +350,14 @@ function MultiSelectDropdown({
     });
   }
 
-  const summary = selected.length === 0
+  const allOptionsSelected = options.length > 0 && selected.length === options.length;
+  const summary = allOptionsSelected
     ? placeholder
-    : selected.length === 1
-      ? selected[0]
-      : `${selected.length} selected`;
+    : selected.length === 0
+      ? placeholder
+      : selected.length === 1
+        ? selected[0]
+        : `${selected.length} selected`;
 
   return (
     <div className="multi-field">
@@ -398,7 +419,11 @@ function MultiSelectDropdown({
         )}
       </div>
       <small className="dropdown-hint">
-        {selected.length === 0 ? "No filter applied" : selected.length === 1 ? "1 selected" : `${selected.length} selected`}
+        {selected.length === 0 || allOptionsSelected
+          ? "No filter applied"
+          : selected.length === 1
+            ? "1 selected"
+            : `${selected.length} selected`}
       </small>
     </div>
   );
