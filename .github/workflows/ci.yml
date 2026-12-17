@@ -23,5 +23,8 @@ jobs:
       - run: npx prisma validate
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/campaign_manager?schema=public
+      - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/campaign_manager?schema=public
       - run: npm run typecheck
       - run: npm test
