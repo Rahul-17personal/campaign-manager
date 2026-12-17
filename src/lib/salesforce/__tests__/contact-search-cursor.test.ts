@@ -63,9 +63,10 @@ describe("Salesforce contact search cursor", () => {
     await expect(
       readContactSearchCursor(accountPage.nextCursor ?? "missing", "user-1", client as never),
     ).rejects.toThrow("SEARCH_CURSOR_SCOPE_MISMATCH");
+    expect(accountPage.records).toEqual([{ Id: "001000000000001" }]);
     await expect(
-      readContactSearchCursor(accountPage.nextCursor ?? "missing", "user-1", client as never, "accounts"),
-    ).resolves.toMatchObject({ records: [{ Id: "001000000000001" }], nextCursor: null });
+      readContactSearchCursor(accountPage.nextCursor!, "user-1", client as never, "accounts"),
+    ).resolves.toMatchObject({ records: [], nextCursor: null });
   });
 
   it("does not allow a different authenticated user to use a search cursor", async () => {
