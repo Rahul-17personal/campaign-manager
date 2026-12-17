@@ -83,12 +83,13 @@ export async function POST(request: NextRequest) {
     }
 
     const selectedRecords = new Map<string, SfRecord>();
+    const nameField = fields.name;
     // Small batches keep SOQL query URLs bounded for larger manual selections.
     for (let index = 0; index < contactIds.length; index += 100) {
       const batch = contactIds.slice(index, index + 100);
       const selectedFields = channel === "email"
-        ? ["Id", emailField, optOutField]
-        : ["Id", phoneField, doNotCallField];
+        ? ["Id", nameField, emailField, optOutField]
+        : ["Id", nameField, phoneField, doNotCallField];
       const query = await client.query<SfRecord>(
         `SELECT ${selectedFields.join(", ")} FROM Contact WHERE Id IN ${soqlIn(batch)}`,
       );
@@ -102,11 +103,15 @@ export async function POST(request: NextRequest) {
     const engagementByContact = await calculateEngagement(client, contactIds, lookbackDays);
 
     const eligibleIds: string[] = [];
-    const excluded: Array<{ id: string; reasons: string[] }> = [];
+    const excluded: Array<{ id: string; name: string; reasons: string[] }> = [];
     for (const id of contactIds) {
       const record = selectedRecords.get(id);
       if (!record) {
-        excluded.push({ id, reasons: ["Contact is no longer available to this Salesforce user."] });
+        excluded.push({
+          id,
+          name: "Contact no longer available",
+          reasons: ["Contact is no longer available to this Salesforce user."],
+        });
         continue;
       }
 
@@ -123,7 +128,11 @@ export async function POST(request: NextRequest) {
         engagementWindowDays: lookbackDays,
       });
       if (evaluation.eligible) eligibleIds.push(id);
-      else excluded.push({ id, reasons: evaluation.reasons });
+      else excluded.push({
+        id,
+        name: String(record[nameField] ?? record.Name ?? "Unnamed Contact"),
+        reasons: evaluation.reasons,
+      });
     }
 
     return NextResponse.json({
