@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
+import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
 
-type Filters = { team: string; campaignType: string; regions: string[]; industries: string[]; lookbackDays: number };
+type Filters = { team: string; campaignType: string; regions: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
 type Contact = {
   id: string; accountId: string; name: string; firstName: string; lastName: string;
   email: string; phone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
@@ -19,9 +20,8 @@ type SearchResponse = {
   summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
 };
 
-const initialFilters: Filters = { team: "", campaignType: "", regions: [], industries: [], lookbackDays: 90 };
+const initialFilters: Filters = { team: "", campaignType: "", regions: [], industries: [], industryGroups: [], lookbackDays: 90 };
 const regions = ["United States", "Canada", "United Kingdom", "Germany", "France", "Netherlands", "India", "Australia", "Singapore"];
-const industries = ["Technology", "Financial Services", "Healthcare", "Manufacturing", "Telecommunications", "Retail", "Education", "Professional Services"];
 
 export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
   const router = useRouter();
@@ -49,7 +49,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     return items;
   }, [result, tab, search]);
 
-  function toggleValue(key: "regions" | "industries", value: string) {
+  function toggleValue(key: "regions" | "industries" | "industryGroups", value: string) {
     setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
   }
   async function parsePrompt() {
@@ -69,7 +69,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     try {
       const params = new URLSearchParams({ team: filters.team, campaignType: filters.campaignType, lookbackDays: String(filters.lookbackDays) });
       filters.regions.forEach((v) => params.append("region", v));
-      filters.industries.forEach((v) => params.append("industry", v));
+      const groupedIndustries = filters.industryGroups.flatMap((group) => INDUSTRIES_BY_GROUP[group as keyof typeof INDUSTRIES_BY_GROUP] ?? []);
+      const selectedIndustries = [...new Set([...filters.industries, ...groupedIndustries])];
+      selectedIndustries.forEach((v) => params.append("industry", v));
       const response = await fetch("/api/accounts?" + params.toString());
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Salesforce search failed.");
@@ -119,7 +121,12 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           </div>
           <div className="multi-grid">
             <div className="multi-field"><span>Target regions</span><div className="chip-list">{regions.map((r) => <button key={r} onClick={() => toggleValue("regions", r)} className={"choice-chip " + (filters.regions.includes(r) ? "chosen" : "")}>{filters.regions.includes(r) && <Check size={12} />}{r}</button>)}</div></div>
-            <div className="multi-field"><span>Industries</span><div className="chip-list">{industries.map((r) => <button key={r} onClick={() => toggleValue("industries", r)} className={"choice-chip " + (filters.industries.includes(r) ? "chosen" : "")}>{filters.industries.includes(r) && <Check size={12} />}{r}</button>)}</div></div>
+            <div className="multi-field">
+              <span>Industry groups</span>
+              <div className="chip-list">{INDUSTRY_GROUPS.map((group) => <button key={group} onClick={() => toggleValue("industryGroups", group)} className={"choice-chip " + (filters.industryGroups.includes(group) ? "chosen" : "")}>{filters.industryGroups.includes(group) && <Check size={12} />}{group}</button>)}</div>
+              <span className="sub-field-label">Individual industries</span>
+              <div className="chip-list">{SALESFORCE_INDUSTRIES.map((industry) => <button key={industry} onClick={() => toggleValue("industries", industry)} className={"choice-chip " + (filters.industries.includes(industry) ? "chosen" : "")}>{filters.industries.includes(industry) && <Check size={12} />}{industry}</button>)}</div>
+            </div>
           </div>
           <div className="filter-actions"><p>Review your filters before querying Salesforce.</p><button className="primary-button" disabled={loading} onClick={find}>{loading ? <RefreshCw size={16} className="spin" /> : <Search size={16} />}{loading ? "Finding accounts..." : "Find accounts"}<ArrowRight size={16} /></button></div>
         </section>
