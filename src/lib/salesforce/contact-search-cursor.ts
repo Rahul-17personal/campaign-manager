@@ -9,6 +9,7 @@ type SearchCursor<T extends SfRecord> = {
   totalSize: number;
   done: boolean;
   expiresAt: number;
+  pageSize: number;
 };
 
 type CursorGlobal = typeof globalThis & {
@@ -49,7 +50,7 @@ async function takePage<T extends SfRecord>(
   if (entry.userId !== userId) throw new Error("SEARCH_CURSOR_FORBIDDEN");
 
   const output: T[] = [];
-  while (output.length < PAGE_SIZE) {
+  while (output.length < entry.pageSize) {
     if (entry.index < entry.buffer.length) {
       output.push(entry.buffer[entry.index++] as T);
       continue;
@@ -79,7 +80,11 @@ export async function createContactSearchCursor<T extends SfRecord>(
   userId: string,
   firstPage: SalesforceQueryResponse<T>,
   client: SalesforceClient,
+  pageSize = PAGE_SIZE,
 ): Promise<ContactSearchPage<T>> {
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 2000) {
+    throw new Error("Invalid Salesforce cursor page size.");
+  }
   cleanupExpired();
   const cursorId = randomUUID();
   cursors.set(cursorId, {
@@ -90,6 +95,7 @@ export async function createContactSearchCursor<T extends SfRecord>(
     totalSize: firstPage.totalSize,
     done: firstPage.done,
     expiresAt: Date.now() + CURSOR_TTL_MS,
+    pageSize,
   });
   return takePage<T>(client, cursorId, userId);
 }
