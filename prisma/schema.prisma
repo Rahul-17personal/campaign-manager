@@ -29,6 +29,15 @@ enum ContactCampaignStatus {
   ADDED_TO_DIALER
   RESPONDED
   SKIPPED
+  SYNCED_TO_SALESFORCE
+}
+
+enum CampaignSyncStatus {
+  PENDING
+  IN_PROGRESS
+  PARTIAL
+  COMPLETED
+  FAILED
 }
 
 enum ActivityChannel {
@@ -66,8 +75,17 @@ model Campaign {
   campaignType          String?
   regions               String[]
   industries            String[]
+  countries             String[]        @default([])
+  states                String[]        @default([])
+  timeZones             String[]        @default([])
+  hqRegions             String[]        @default([])
+  filters               Json?
   lookbackDays          Int             @default(90)
   status                CampaignStatus  @default(DRAFT)
+  salesforceSyncStatus  CampaignSyncStatus @default(PENDING)
+  salesforceSyncError   String?
+  salesforceSyncedAt    DateTime?
+  syncStartedAt         DateTime?
   startDate             DateTime?
   createdAt             DateTime        @default(now())
   updatedAt             DateTime        @updatedAt
@@ -84,6 +102,7 @@ model CampaignContact {
   campaign              Campaign              @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   salesforceContactId   String
   salesforceAccountId   String?
+  salesforceCampaignMemberId String?
   email                 String?
   phone                 String?
   firstName             String?
