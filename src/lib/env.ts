@@ -12,7 +12,7 @@ const schema = z.object({
   SALESFORCE_REDIRECT_URI: z.string().url().default("http://localhost:3000/api/auth/salesforce/callback"),
   SALESFORCE_LOGIN_URL: z.string().url().default("https://login.salesforce.com"),
   SALESFORCE_API_VERSION: z.string().default("v65.0"),
-  SALESFORCE_SCOPES: z.string().default("api refresh_token openid profile email"),
+  SALESFORCE_SCOPES: z.string().default("api refresh_token"),
   SF_ACCOUNT_TEAM_FIELD: z.string().optional().default(""),
   SF_ACCOUNT_CAMPAIGN_TYPE_FIELD: z.string().optional().default(""),
   SF_ACCOUNT_INDUSTRY_FIELD: z.string().default("Industry"),
