@@ -179,3 +179,47 @@
 .account-filter-grid .multi-field>span{font-size:8px;font-weight:700;letter-spacing:.25px;color:#8792a4}
 .account-filter-grid .multi-select-trigger{height:33px;padding:0 8px;font-size:9px;border-color:#e5eaf2}
 .account-filter-grid .multi-select-menu{min-width:220px}
+
+/* Keep the Account-result search and dependent filters aligned in one row. */
+.account-filter-grid{
+  grid-template-columns:minmax(250px,1.5fr) repeat(3,minmax(165px,1fr));
+  gap:14px 18px;
+  align-items:end;
+}
+.account-filter-grid .multi-field{display:grid;min-width:0;gap:5px;align-content:end}
+.account-filter-grid .multi-field>span{font-size:8px;font-weight:700;letter-spacing:.25px;color:#8792a4}
+.account-filter-grid .multi-select-dropdown{width:100%;min-width:0}
+.account-filter-grid .multi-select-trigger{height:33px;width:100%;padding:0 8px;font-size:9px;border-color:#e5eaf2}
+.account-filter-grid .dropdown-hint{min-height:10px;margin-top:3px}
+.account-filter-grid .multi-select-menu{min-width:220px}
+
+/* Explicit checkbox indicators avoid browser/theme-dependent invisible ticks. */
+.multi-select-option,.multi-select-select-all{position:relative}
+.multi-select-native-checkbox{
+  position:absolute!important;
+  width:1px!important;height:1px!important;
+  margin:0!important;padding:0!important;
+  opacity:0!important;overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  white-space:nowrap!important;
+}
+.multi-select-checkbox{
+  width:15px;height:15px;flex:0 0 15px;
+  display:inline-grid;place-items:center;
+  border:1px solid #c8d0dd;border-radius:4px;
+  background:#fff;color:#fff;
+  transition:background .12s ease,border-color .12s ease;
+}
+.multi-select-checkbox.checked{
+  background:#315eea;border-color:#315eea;color:#fff;
+}
+.multi-select-checkbox.partial{
+  background:#315eea;border-color:#315eea;color:#fff;
+}
+.multi-select-checkbox-dash{
+  display:block;width:7px;height:2px;border-radius:2px;background:#fff;
+}
+.multi-select-native-checkbox:focus-visible+.multi-select-checkbox{
+  outline:3px solid #315eea30;outline-offset:2px;
+}
+.multi-select-native-checkbox:disabled+.multi-select-checkbox{opacity:.45}
