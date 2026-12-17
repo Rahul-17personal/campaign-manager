@@ -120,13 +120,27 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <label className="field"><span>Engagement lookback</span><select value={filters.lookbackDays} onChange={(e) => setFilters({ ...filters, lookbackDays: Number(e.target.value) })}><option value={30}>Last 30 days</option><option value={60}>Last 60 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option></select><ChevronDown className="select-chevron" size={14} /></label>
           </div>
           <div className="multi-grid">
-            <div className="multi-field"><span>Target regions</span><div className="chip-list">{regions.map((r) => <button key={r} onClick={() => toggleValue("regions", r)} className={"choice-chip " + (filters.regions.includes(r) ? "chosen" : "")}>{filters.regions.includes(r) && <Check size={12} />}{r}</button>)}</div></div>
-            <div className="multi-field">
-              <span>Industry groups</span>
-              <div className="chip-list">{INDUSTRY_GROUPS.map((group) => <button key={group} onClick={() => toggleValue("industryGroups", group)} className={"choice-chip " + (filters.industryGroups.includes(group) ? "chosen" : "")}>{filters.industryGroups.includes(group) && <Check size={12} />}{group}</button>)}</div>
-              <span className="sub-field-label">Individual industries</span>
-              <div className="chip-list">{SALESFORCE_INDUSTRIES.map((industry) => <button key={industry} onClick={() => toggleValue("industries", industry)} className={"choice-chip " + (filters.industries.includes(industry) ? "chosen" : "")}>{filters.industries.includes(industry) && <Check size={12} />}{industry}</button>)}</div>
-            </div>
+            <MultiSelectDropdown
+              label="Target regions"
+              options={regions}
+              selected={filters.regions}
+              placeholder="All regions"
+              onToggle={(value) => toggleValue("regions", value)}
+            />
+            <MultiSelectDropdown
+              label="Industry groups"
+              options={INDUSTRY_GROUPS}
+              selected={filters.industryGroups}
+              placeholder="All industry groups"
+              onToggle={(value) => toggleValue("industryGroups", value)}
+            />
+            <MultiSelectDropdown
+              label="Individual industries"
+              options={SALESFORCE_INDUSTRIES}
+              selected={filters.industries}
+              placeholder="All industries"
+              onToggle={(value) => toggleValue("industries", value)}
+            />
           </div>
           <div className="filter-actions"><p>Review your filters before querying Salesforce.</p><button className="primary-button" disabled={loading} onClick={find}>{loading ? <RefreshCw size={16} className="spin" /> : <Search size={16} />}{loading ? "Finding accounts..." : "Find accounts"}<ArrowRight size={16} /></button></div>
         </section>
@@ -171,4 +185,72 @@ function Engagement({ contact }: { contact: Contact }) {
   if (!contact.engaged) return <span className="status-badge neutral">Not engaged</span>;
   const latest = [contact.engagement.lastEmailAt, contact.engagement.lastCallAt, contact.engagement.lastTaskAt].filter(Boolean).sort().reverse()[0];
   return <span className="status-badge engaged"><span /> Engaged <small>{latest ? new Date(latest).toLocaleDateString() : ""}</small></span>;
+}
+
+type MultiSelectDropdownProps = {
+  label: string;
+  options: readonly string[];
+  selected: string[];
+  placeholder: string;
+  onToggle: (value: string) => void;
+};
+
+function MultiSelectDropdown({ label, options, selected, placeholder, onToggle }: MultiSelectDropdownProps) {
+  const [query, setQuery] = useState("");
+  const filteredOptions = options.filter((option) =>
+    option.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
+  const summary = selected.length === 0
+    ? placeholder
+    : selected.length === 1
+      ? selected[0]
+      : `${selected.length} selected`;
+
+  return (
+    <div className="multi-field">
+      <span>{label}</span>
+      <details className="multi-select-dropdown">
+        <summary>
+          <span className={selected.length ? "dropdown-summary selected" : "dropdown-summary"}>{summary}</span>
+          <ChevronDown size={15} />
+        </summary>
+        <div className="multi-select-menu">
+          <input
+            className="multi-select-search"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onClick={(event) => event.stopPropagation()}
+            placeholder={`Search ${label.toLowerCase()}...`}
+          />
+          <div className="multi-select-options">
+            {filteredOptions.map((option) => (
+              <label className="multi-select-option" key={option}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(option)}
+                  onChange={() => onToggle(option)}
+                />
+                <span>{option}</span>
+              </label>
+            ))}
+            {!filteredOptions.length && <div className="dropdown-empty">No matches found</div>}
+          </div>
+          {selected.length > 0 && (
+            <button
+              className="dropdown-clear"
+              type="button"
+              onClick={() => selected.forEach(onToggle)}
+            >
+              Clear selection
+            </button>
+          )}
+        </div>
+      </details>
+      <small className="dropdown-hint">
+        {selected.length === 0 ? "No filter applied" : selected.length === 1 ? "1 selected" : `${selected.length} selected`}
+      </small>
+    </div>
+  );
 }
