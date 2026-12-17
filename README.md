@@ -213,20 +213,19 @@ The current unit test covers Email, Call, and other Tasks, EmailMessage engageme
 
 - A personalized email campaign batch is capped at **50 Contacts**. The limit is enforced in Contact selection, the eligibility API, campaign save, and Salesforce sync APIs.
 - Saving a campaign requires a name and a fresh server-side Email eligibility recheck. The save API blocks missing email addresses, email opt-outs, and Contacts with Email, Call, or other Task engagement inside the selected lookback window.
-- Campaigns and their Contact snapshots are stored in PostgreSQL, owned by the authenticated Salesforce user, and recorded in the audit log. In local memory-auth mode, the authenticated Salesforce identity is mirrored to the database to provide a durable campaign owner.
+- Campaigns and their Contact snapshots are stored in a local JSON file at `.local-data/campaigns.json`, owned by the authenticated Salesforce org/user. No Docker, PostgreSQL, SQLite, or Prisma migration is required for local development. The local file is excluded from Git because it contains Contact personal data.
 - The Email campaigns page lists saved batches and displays Salesforce sync state. Start a new audience from Discover contacts.
 - Salesforce sync creates/reuses a deterministic Campaign owned by the signed-in Salesforce user, then inserts missing CampaignMember records in a partial-success Composite API request. Existing Campaign Members are checked before insert and verified after insert, so retries do not intentionally create duplicate members.
 - Each Contact's sync result and Salesforce CampaignMember ID are stored locally. Partial/failed batches can be retried; already-present members are recognized and retained.
 - **Phase 2 does not send email.** The campaign is saved and synchronized to Salesforce only. Microsoft Graph personalized sending is Phase 3.
 
-For local development, start PostgreSQL with `docker compose up -d` and apply migrations with `npx prisma migrate deploy`. Keep `LOCAL_AUTH_MODE=memory` if you want Salesforce login to remain in the local in-memory session store; Campaigns themselves are still persisted in PostgreSQL.
+For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm install` followed by `npm run dev`. Saved campaigns are written to `.local-data/campaigns.json` under the project directory and survive app restarts. To move the local campaign file, set `CAMPAIGN_DATA_DIR` to another writable folder. This file-backed store is intended for one local development instance, not production or multiple concurrent app servers. Salesforce remains the external system used when you explicitly click **Sync to Salesforce**.
 
 ## Roadmap
 
 1. **Phase 1 (complete):** Salesforce login, filters, account/contact discovery, engagement calculation.
 2. **Phase 2 (implemented):** Save email campaigns (maximum 50 Contacts), sync Salesforce Campaign Members, idempotent retries and saved-campaign listing.
 3. **Phase 3 (next):** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
-3. **Phase 3:** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
 4. **Phase 4:** Orum adapter, dial-list integration, and per-contact outcomes once API docs/credentials are supplied.
 5. **Phase 5:** Optional Reply.io sequence integration behind a disabled feature flag.
 6. **Production hardening:** Redis-backed rate limits, background send queue, observability, AWS deployment configuration, and security review.
