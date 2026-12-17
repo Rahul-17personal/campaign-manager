@@ -1,8 +1,6 @@
-import { redirect } from "next/navigation";
-import { getSessionUserId } from "@/lib/auth/session";
-
-export default async function Home() {
-  if (await getSessionUserId()) redirect("/dashboard");
+export default function Home() {
+  // Keep the public landing page independent of server secrets and database access.
+  // Salesforce login and authenticated routes validate their configuration when used.
   return <main className="login-page">
     <section className="login-card">
       <div className="brand-mark">CM</div>
