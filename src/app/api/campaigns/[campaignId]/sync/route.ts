@@ -72,28 +72,48 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const client = await SalesforceClient.forUser(auth.user.id);
-    const uniqueSalesforceName = ("CM-" + campaign.id + "-" + campaign.name).slice(0, 80);
-
-    // Deterministic naming recovers a Campaign if Salesforce created it but the
-    // local app stopped before persisting the returned Campaign ID.
+    // Keep the Salesforce Campaign Name exactly as entered. A persisted create
+    // attempt timestamp lets a retry recover a Campaign if Salesforce completed
+    // creation but the HTTP response was lost, without adding an internal prefix.
     let salesforceCampaignId = campaign.salesforceCampaignId;
     if (!salesforceCampaignId) {
+      const createAttemptAt = campaign.salesforceCreateAttemptedAt ?? new Date().toISOString();
+      if (!campaign.salesforceCreateAttemptedAt) {
+        const marked = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+          ...current,
+          salesforceCreateAttemptedAt: createAttemptAt,
+        }));
+        if (!marked) throw new Error("Could not record the Salesforce Campaign creation attempt locally.");
+      }
+
+      const fromTime = new Date(Date.parse(createAttemptAt) - 2 * 60 * 1000).toISOString();
+      const throughTime = new Date(Date.parse(createAttemptAt) + 10 * 60 * 1000).toISOString();
       const existingCampaign = await client.query<SfRecord>(
-        "SELECT Id FROM Campaign WHERE Name = " + soqlLiteral(uniqueSalesforceName)
-          + " AND OwnerId = " + soqlLiteral(auth.user.salesforceUserId) + " LIMIT 1",
+        "SELECT Id FROM Campaign WHERE Name = " + soqlLiteral(campaign.name)
+          + " AND OwnerId = " + soqlLiteral(auth.user.salesforceUserId)
+          + " AND CreatedDate >= " + fromTime
+          + " AND CreatedDate <= " + throughTime
+          + " ORDER BY CreatedDate DESC LIMIT 2",
       );
+      if (existingCampaign.records.length > 1) {
+        throw new Error("More than one recently created Salesforce Campaign has this exact name and owner. Resolve the duplicate in Salesforce before retrying.");
+      }
       salesforceCampaignId = typeof existingCampaign.records[0]?.Id === "string"
         ? String(existingCampaign.records[0].Id)
         : null;
 
       if (!salesforceCampaignId) {
+        const describe = await client.describeObject("Campaign");
+        const values: Record<string, unknown> = {
+          Name: campaign.name,
+          ...campaign.salesforceFields,
+        };
+        if (describe.fields.some((field) => field.name === "OwnerId" && field.createable)) {
+          values.OwnerId = auth.user.salesforceUserId;
+        }
         const created = await client.createRecord<{ id: string; success: boolean; errors?: unknown[] }>(
           "Campaign",
-          {
-            Name: uniqueSalesforceName,
-            IsActive: true,
-            OwnerId: auth.user.salesforceUserId,
-          },
+          values,
         );
         if (!created.success || !created.id) {
           throw new Error("Salesforce did not return a Campaign ID after creation.");
