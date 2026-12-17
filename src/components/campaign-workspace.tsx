@@ -801,7 +801,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   label="State"
                   options={stateOptions}
                   selected={accountListFilters.states}
-                  placeholder="All states"
+                  placeholder={countryOptionsLoading ? "Loading states..." : "All states"}
                   open={openFilter === "account-states"}
                   onOpenChange={(open) => setOpenFilter(open ? "account-states" : null)}
                   onToggle={(value) => setAccountListFilters((previous) => ({
@@ -814,7 +814,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   label="Time zone"
                   options={timeZoneOptions}
                   selected={accountListFilters.timeZones}
-                  placeholder="All time zones"
+                  placeholder={countryOptionsLoading ? "Loading time zones..." : "All time zones"}
                   open={openFilter === "account-time-zones"}
                   onOpenChange={(open) => setOpenFilter(open ? "account-time-zones" : null)}
                   onToggle={(value) => setAccountListFilters((previous) => ({
@@ -827,7 +827,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   label="Account HQ region"
                   options={hqRegionOptions}
                   selected={accountListFilters.hqRegions}
-                  placeholder="All HQ regions"
+                  placeholder={countryOptionsLoading ? "Loading HQ regions..." : "All HQ regions"}
                   open={openFilter === "account-hq-regions"}
                   onOpenChange={(open) => setOpenFilter(open ? "account-hq-regions" : null)}
                   onToggle={(value) => setAccountListFilters((previous) => ({
