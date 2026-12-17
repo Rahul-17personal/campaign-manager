@@ -4,7 +4,7 @@ import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { refreshSalesforceToken } from "@/lib/auth/salesforce-oauth";
 
 export type SfRecord = Record<string, unknown> & { Id: string };
-type QueryResponse<T> = { records: T[]; totalSize: number; done: boolean; nextRecordsUrl?: string };
+export type SalesforceSalesforceQueryResponse<T> = { records: T[]; totalSize: number; done: boolean; nextRecordsUrl?: string };
 
 export class SalesforceClient {
   private accessToken: string;
@@ -44,8 +44,12 @@ export class SalesforceClient {
     return response.json() as Promise<T>;
   }
 
-  async query<T extends SfRecord>(soql: string): Promise<QueryResponse<T>> {
-    return this.request<QueryResponse<T>>(`/services/data/${env.SALESFORCE_API_VERSION}/query?q=${encodeURIComponent(soql)}`);
+  async query<T extends SfRecord>(soql: string): Promise<SalesforceQueryResponse<T>> {
+    return this.request<SalesforceQueryResponse<T>>(`/services/data/${env.SALESFORCE_API_VERSION}/query?q=${encodeURIComponent(soql)}`);
+  }
+
+  async queryMore<T extends SfRecord>(nextRecordsUrl: string): Promise<SalesforceQueryResponse<T>> {
+    return this.request<SalesforceQueryResponse<T>>(nextRecordsUrl);
   }
 
   async describeObject(objectName: string): Promise<{ fields: Array<{ name: string; label: string }> }> {
@@ -62,7 +66,7 @@ export class SalesforceClient {
     const records = [...first.records];
     let next = first.nextRecordsUrl;
     while (next && records.length < maxRecords) {
-      const page = await this.request<QueryResponse<T>>(next);
+      const page = await this.request<SalesforceQueryResponse<T>>(next);
       records.push(...page.records);
       next = page.nextRecordsUrl;
     }
