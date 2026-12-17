@@ -180,18 +180,41 @@
 .account-filter-grid .multi-select-trigger{height:33px;padding:0 8px;font-size:9px;border-color:#e5eaf2}
 .account-filter-grid .multi-select-menu{min-width:220px}
 
-/* Keep the Account-result search and dependent filters aligned in one row. */
+/* Account-result filters: consistent first row and balanced second row. */
 .account-filter-grid{
-  grid-template-columns:minmax(250px,1.5fr) repeat(3,minmax(165px,1fr));
-  gap:14px 18px;
-  align-items:end;
+  grid-template-columns:minmax(260px,1.45fr) repeat(3,minmax(185px,1fr));
+  gap:16px 18px;
+  align-items:start;
 }
-.account-filter-grid .multi-field{display:grid;min-width:0;gap:5px;align-content:end}
-.account-filter-grid .multi-field>span{font-size:8px;font-weight:700;letter-spacing:.25px;color:#8792a4}
+.account-filter-grid .account-filter-field,
+.account-filter-grid .multi-field{
+  align-self:start;
+  min-width:0;
+}
+.account-filter-grid .multi-field{display:grid;gap:5px;align-content:start}
+.account-filter-grid .multi-field>span,
+.account-filter-grid .account-filter-field>span{
+  min-height:11px;
+  font-size:8px;
+  font-weight:700;
+  letter-spacing:.25px;
+  color:#8792a4;
+}
 .account-filter-grid .multi-select-dropdown{width:100%;min-width:0}
 .account-filter-grid .multi-select-trigger{height:33px;width:100%;padding:0 8px;font-size:9px;border-color:#e5eaf2}
 .account-filter-grid .dropdown-hint{min-height:10px;margin-top:3px}
 .account-filter-grid .multi-select-menu{min-width:220px}
+.account-filter-grid .account-sort-field{grid-column:auto}
+.account-filter-grid .account-range-filter{
+  align-self:end;
+  grid-template-columns:minmax(0,1fr) minmax(58px,.7fr) minmax(58px,.7fr);
+  gap:7px;
+}
+.account-filter-grid .account-range-filter>span{
+  min-width:0;
+  white-space:nowrap;
+}
+.account-filter-grid .account-range-filter input{min-width:0}
 
 /* Explicit checkbox indicators avoid browser/theme-dependent invisible ticks. */
 .multi-select-option,.multi-select-select-all{position:relative}
