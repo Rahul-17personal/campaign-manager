@@ -39,7 +39,7 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
     if (!campaign.contacts.length) return NextResponse.json({ error: "This campaign has no saved Contacts." }, { status: 400 });
     if (campaign.contacts.length > MAX_CAMPAIGN_CONTACTS) {
-      return NextResponse.json({ error: \`A Salesforce campaign batch cannot exceed \${MAX_CAMPAIGN_CONTACTS} Contacts.\` }, { status: 400 });
+      return NextResponse.json({ error: `A Salesforce campaign batch cannot exceed ${MAX_CAMPAIGN_CONTACTS} Contacts.` }, { status: 400 });
     }
 
     const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
@@ -66,17 +66,17 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     }
 
     const client = await SalesforceClient.forUser(auth.user.id);
-    const uniqueSalesforceName = \`CM-\${campaign.id}-\${campaign.name}\`.slice(0, 80);
+    const uniqueSalesforceName = `CM-${campaign.id}-${campaign.name}`.slice(0, 80);
 
     // The deterministic Campaign name makes a retry safe if Salesforce created
     // the Campaign but the app process stopped before saving its returned ID.
     let salesforceCampaignId = campaign.salesforceCampaignId;
     if (!salesforceCampaignId) {
       const existingCampaign = await client.query<SfRecord>(
-        \`SELECT Id FROM Campaign
-         WHERE Name = \${soqlLiteral(uniqueSalesforceName)}
-           AND OwnerId = \${soqlLiteral(auth.user.salesforceUserId)}
-         LIMIT 1\`,
+        `SELECT Id FROM Campaign
+         WHERE Name = ${soqlLiteral(uniqueSalesforceName)}
+           AND OwnerId = ${soqlLiteral(auth.user.salesforceUserId)}
+         LIMIT 1`,
       );
       salesforceCampaignId = existingCampaign.records[0]?.Id ?? null;
 
@@ -103,9 +103,9 @@ export async function POST(_request: NextRequest, context: RouteContext) {
 
     const contactIds = campaign.contacts.map((contact) => contact.salesforceContactId);
     const existingMembers = await client.queryAllPages<SfRecord>(
-      \`SELECT Id, ContactId FROM CampaignMember
-       WHERE CampaignId = \${soqlLiteral(salesforceCampaignId)}
-         AND ContactId IN \${soqlIn(contactIds)}\`,
+      `SELECT Id, ContactId FROM CampaignMember
+       WHERE CampaignId = ${soqlLiteral(salesforceCampaignId)}
+         AND ContactId IN ${soqlIn(contactIds)}`,
       MAX_CAMPAIGN_CONTACTS,
     );
     const memberByContact = new Map<string, string>();
@@ -134,9 +134,9 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     // Re-read Salesforce after inserts. This confirms successes and makes
     // duplicate-value responses harmless on retries or concurrent external syncs.
     const verifiedMembers = await client.queryAllPages<SfRecord>(
-      \`SELECT Id, ContactId FROM CampaignMember
-       WHERE CampaignId = \${soqlLiteral(salesforceCampaignId)}
-         AND ContactId IN \${soqlIn(contactIds)}\`,
+      `SELECT Id, ContactId FROM CampaignMember
+       WHERE CampaignId = ${soqlLiteral(salesforceCampaignId)}
+         AND ContactId IN ${soqlIn(contactIds)}`,
       MAX_CAMPAIGN_CONTACTS,
     );
     memberByContact.clear();
@@ -171,7 +171,7 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         ? CampaignSyncStatus.PARTIAL
         : CampaignSyncStatus.FAILED;
     const syncError = failedIds.length
-      ? \`\${failedIds.length} Campaign Member(s) could not be verified in Salesforce.\`
+      ? `${failedIds.length} Campaign Member(s) could not be verified in Salesforce.`
       : null;
     await prisma.$transaction([
       prisma.campaign.update({
@@ -215,8 +215,8 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         reason: creationErrors.get(id) ?? "Salesforce Campaign Member could not be verified.",
       })),
       message: failedIds.length
-        ? \`Synced \${successfulIds.size} of \${contactIds.length} Contacts. You can safely retry the failed members.\`
-        : \`All \${successfulIds.size} Contacts are synced to Salesforce.\`,
+        ? `Synced ${successfulIds.size} of ${contactIds.length} Contacts. You can safely retry the failed members.`
+        : `All ${successfulIds.size} Contacts are synced to Salesforce.`,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Salesforce Campaign sync failed.";
