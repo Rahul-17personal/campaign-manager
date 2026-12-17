@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpDown, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
 
 type Filters = { team: string; campaignType: string; countries: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
@@ -799,6 +799,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <MultiSelectDropdown
                   id="account-states"
                   label="State"
+                  className="account-state-field"
                   options={stateOptions}
                   selected={accountListFilters.states}
                   placeholder={countryOptionsLoading ? "Loading states..." : "All states"}
@@ -812,6 +813,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <MultiSelectDropdown
                   id="account-time-zones"
                   label="Time zone"
+                  className="account-time-zone-field"
                   options={timeZoneOptions}
                   selected={accountListFilters.timeZones}
                   placeholder={countryOptionsLoading ? "Loading time zones..." : "All time zones"}
@@ -825,6 +827,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <MultiSelectDropdown
                   id="account-hq-regions"
                   label="Account HQ region"
+                  className="account-hq-region-field"
                   options={hqRegionOptions}
                   selected={accountListFilters.hqRegions}
                   placeholder={countryOptionsLoading ? "Loading HQ regions..." : "All HQ regions"}
@@ -836,7 +839,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   }))}
                 />
                 <label className="account-filter-field account-sort-field">
-                  <span>Sort Accounts by</span>
+                  <span><ArrowUpDown size={12} /> SORT ORDER</span>
                   <select value={accountListFilters.sortBy} onChange={(event) => updateAccountListFilter("sortBy", event.target.value as AccountListFilters["sortBy"])}>
                     <option value="name">Account name (A–Z)</option>
                     <option value="contacts-desc">Most contacts</option>
@@ -847,17 +850,17 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                     <option value="not-engaged-asc">Fewest non-engaged contacts</option>
                   </select>
                 </label>
-                <div className="account-range-filter">
+                <div className="account-range-filter account-range-total">
                   <span>Total contacts</span>
                   <input type="number" min="0" placeholder="Min" value={accountListFilters.minContacts} onChange={(event) => updateAccountListFilter("minContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
                   <input type="number" min="0" placeholder="Max" value={accountListFilters.maxContacts} onChange={(event) => updateAccountListFilter("maxContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
                 </div>
-                <div className="account-range-filter">
+                <div className="account-range-filter account-range-engaged">
                   <span>Engaged contacts</span>
                   <input type="number" min="0" placeholder="Min" value={accountListFilters.minEngaged} onChange={(event) => updateAccountListFilter("minEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
                   <input type="number" min="0" placeholder="Max" value={accountListFilters.maxEngaged} onChange={(event) => updateAccountListFilter("maxEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
                 </div>
-                <div className="account-range-filter">
+                <div className="account-range-filter account-range-not-engaged">
                   <span>Not engaged contacts</span>
                   <input type="number" min="0" placeholder="Min" value={accountListFilters.minNotEngaged} onChange={(event) => updateAccountListFilter("minNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
                   <input type="number" min="0" placeholder="Max" value={accountListFilters.maxNotEngaged} onChange={(event) => updateAccountListFilter("maxNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
@@ -1026,6 +1029,7 @@ function Engagement({ contact }: { contact: Contact }) {
 type MultiSelectDropdownProps = {
   id: string;
   label: string;
+  className?: string;
   options: readonly string[];
   selected: string[];
   placeholder: string;
@@ -1035,7 +1039,7 @@ type MultiSelectDropdownProps = {
 };
 
 function MultiSelectDropdown({
-  id, label, options, selected, placeholder, open, onOpenChange, onToggle,
+  id, label, className, options, selected, placeholder, open, onOpenChange, onToggle,
 }: MultiSelectDropdownProps) {
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1092,7 +1096,7 @@ function MultiSelectDropdown({
         : `${selected.length} selected`;
 
   return (
-    <div className="multi-field">
+    <div className={["multi-field", className].filter(Boolean).join(" ")}>
       <span>{label}</span>
       <div ref={rootRef} className={open ? "multi-select-dropdown open" : "multi-select-dropdown"}>
         <button
