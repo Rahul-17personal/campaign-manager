@@ -14,8 +14,10 @@ export const sfFields = {
     team: env.SF_ACCOUNT_TEAM_FIELD ? checked(env.SF_ACCOUNT_TEAM_FIELD, "") : null,
     campaignType: env.SF_ACCOUNT_CAMPAIGN_TYPE_FIELD ? checked(env.SF_ACCOUNT_CAMPAIGN_TYPE_FIELD, "") : null,
     industry: checked(env.SF_ACCOUNT_INDUSTRY_FIELD, "Industry"),
-    region: checked(env.SF_ACCOUNT_REGION_FIELD, "BillingCountry"),
-    state: checked(env.SF_ACCOUNT_STATE_FIELD, "BillingState"),
+    region: checked(env.SF_ACCOUNT_REGION_FIELD, "Country__c"),
+    state: checked(env.SF_ACCOUNT_STATE_FIELD, "State__c"),
+    timeZone: checked(env.SF_ACCOUNT_TIME_ZONE_FIELD, "Time_zone__c"),
+    hqRegion: checked(env.SF_ACCOUNT_HQ_REGION_FIELD, "Account_HQ_Region_c__c"),
     owner: checked(env.SF_ACCOUNT_OWNER_FIELD, "OwnerId"),
   },
   contact: {
