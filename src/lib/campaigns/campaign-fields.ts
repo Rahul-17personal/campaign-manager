@@ -21,6 +21,10 @@ export const campaignDetailsSchema = z.object({
     z.literal(""),
     z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/),
   ]).optional().transform((value) => value || undefined),
+  campaignMemberRecordTypeId: z.union([
+    z.literal(""),
+    z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/),
+  ]).optional().transform((value) => value || undefined),
   currencyIsoCode: z.string().trim().optional().transform((value) => value || undefined),
   budgetedCost: optionalNumber,
   actualCost: optionalNumber,
@@ -52,6 +56,7 @@ const API_FIELDS: Record<keyof Omit<CampaignDetailsInput, "isActive"> | "isActiv
   endDate: "EndDate",
   description: "Description",
   parentId: "ParentId",
+  campaignMemberRecordTypeId: "CampaignMemberRecordTypeId",
   currencyIsoCode: "CurrencyIsoCode",
   budgetedCost: "BudgetedCost",
   actualCost: "ActualCost",
@@ -69,7 +74,7 @@ export async function buildSalesforceCampaignFields(
   }
   const fields = new Map(describe.fields.map((field) => [field.name, field as DescribeField]));
 
-  const required = ["Type", "Status", "IsActive"];
+  const required = ["Name", "Type", "Status", "IsActive"];
   const missingRequired = required.filter((field) => !fields.get(field)?.createable);
   if (missingRequired.length) {
     throw new Error("Campaign fields are not createable for this Salesforce user: " + missingRequired.join(", "));
@@ -86,6 +91,7 @@ export async function buildSalesforceCampaignFields(
     ["endDate", details.endDate],
     ["description", details.description],
     ["parentId", details.parentId],
+    ["campaignMemberRecordTypeId", details.campaignMemberRecordTypeId],
     ["currencyIsoCode", details.currencyIsoCode],
     ["budgetedCost", details.budgetedCost],
     ["actualCost", details.actualCost],
@@ -125,6 +131,18 @@ export async function buildSalesforceCampaignFields(
     );
     if (!parent.records.length) throw new Error("The selected Parent Campaign is not available to this Salesforce user.");
     values.ParentId = details.parentId;
+  }
+
+  if (details.campaignMemberRecordTypeId) {
+    if (!fields.get("CampaignMemberRecordTypeId")?.createable) {
+      throw new Error("Your Salesforce user cannot set a Campaign Member Type.");
+    }
+    const recordType = await client.query(
+      "SELECT Id FROM RecordType WHERE Id = " + soqlLiteral(details.campaignMemberRecordTypeId)
+        + " AND SobjectType = 'CampaignMember' AND IsActive = true LIMIT 1",
+    );
+    if (!recordType.records.length) throw new Error("The selected Campaign Member Type is not available or active.");
+    values.CampaignMemberRecordTypeId = details.campaignMemberRecordTypeId;
   }
 
   return values;
