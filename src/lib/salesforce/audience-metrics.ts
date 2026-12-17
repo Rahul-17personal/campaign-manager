@@ -108,7 +108,7 @@ async function processContactBatch(
   const [emailTasks, callTasks, otherTasks, emailMessages] = await Promise.all([
     queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype = 'Email'"),
     queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype = 'Call'"),
-    queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype NOT IN ('Email', 'Call')"),
+    queryGroupedTaskContacts(client, contactIds, since, "(TaskSubtype = NULL OR TaskSubtype NOT IN ('Email', 'Call'))"),
     queryEmailMessageContacts(client, contactIds, since),
   ]);
 
