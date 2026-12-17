@@ -16,7 +16,7 @@ describe("full-audience Salesforce engagement metrics", () => {
         if (soql.includes("TaskSubtype = 'Call'")) {
           return Promise.resolve({ records: [{ WhoId: "c1" }], totalSize: 1, done: true });
         }
-        if (soql.includes("TaskSubtype = NULL")) {
+        if (soql.includes("TaskSubtype = null")) {
           return Promise.resolve({ records: [], totalSize: 0, done: true });
         }
         if (soql.includes("EmailMessageRelation")) {
