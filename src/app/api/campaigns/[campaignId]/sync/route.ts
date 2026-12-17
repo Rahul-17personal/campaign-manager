@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { CampaignSyncStatus, CampaignStatus, ContactCampaignStatus } from "@prisma/client";
 import { apiUser } from "@/lib/auth/api-user";
 import { ensureCampaignDatabaseUser } from "@/lib/campaigns/storage";
-import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/validate-email-selection";
+import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 import { prisma } from "@/lib/prisma";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { soqlIn, soqlLiteral } from "@/lib/salesforce/field-map";
