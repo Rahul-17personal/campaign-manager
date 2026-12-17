@@ -1,0 +1,1059 @@
+ "use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
+import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
+
+type Filters = { team: string; campaignType: string; regions: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
+type Contact = {
+  id: string; accountId: string; name: string; firstName: string; lastName: string;
+  email: string; phone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
+  engaged: boolean; engagement: {
+    emailEngaged: boolean; lastEmailAt: string | null; callEngaged: boolean; lastCallAt: string | null;
+    taskEngaged: boolean; lastTaskAt: string | null;
+  };
+};
+type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
+type AccountOverviewRow = {
+  id: string; name: string; industry: string; region: string; state: string;
+  totalContacts: number | null; engagedContacts: number | null; notEngagedContacts: number | null;
+};
+type AccountListFilters = {
+  search: string;
+  industry: string;
+  region: string;
+  minContacts: string;
+  maxContacts: string;
+  minEngaged: string;
+  maxEngaged: string;
+  minNotEngaged: string;
+  maxNotEngaged: string;
+  sortBy: "name" | "contacts-desc" | "contacts-asc" | "engaged-desc" | "engaged-asc" | "not-engaged-desc" | "not-engaged-asc";
+};
+const initialAccountListFilters: AccountListFilters = {
+  search: "", industry: "", region: "",
+  minContacts: "", maxContacts: "",
+  minEngaged: "", maxEngaged: "",
+  minNotEngaged: "", maxNotEngaged: "",
+  sortBy: "name",
+};
+type AccountOverviewSummary = {
+  totalContacts: number;
+  engaged: number;
+  notEngaged: number;
+  emailEngaged: number;
+  callEngaged: number;
+  taskEngaged: number;
+  byAccount?: Record<string, {
+    totalContacts: number;
+    engagedContacts: number;
+    notEngagedContacts: number;
+  }>;
+};
+type AccountOverviewResponse = {
+  accounts: AccountOverviewRow[];
+  totalAccounts: number;
+  metricsSummary: AccountOverviewSummary | null;
+  nextCursor: string | null;
+  metricsJobId: string;
+  metricsStatus: "queued" | "running" | "completed" | "failed";
+  metricsProcessed: number;
+  metricsTotal: number;
+  metricsError?: string;
+  warnings?: string[];
+};
+type SearchResponse = {
+  accounts: Account[];
+  contacts: Contact[];
+  totalSize: number;
+  totalAccounts: number;
+  loadedCount: number;
+  nextCursor: string | null;
+  metricsJobId: string | null;
+  metricsStatus: "queued" | "running" | "completed" | "failed";
+  metricsProcessed: number;
+  metricsTotal: number;
+  metricsError?: string;
+  warnings?: string[];
+  summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
+};
+
+type EligibilityResponse = {
+  channel: "email" | "call";
+  selectedCount: number;
+  verificationAvailable: boolean;
+  eligibleIds: string[];
+  excluded: Array<{ id: string; reasons: string[] }>;
+  message?: string;
+};
+
+function mergeContactPages(previous: SearchResponse, next: SearchResponse): SearchResponse {
+  const contactsById = new Map<string, Contact>();
+  for (const contact of [...previous.contacts, ...next.contacts]) contactsById.set(contact.id, contact);
+
+  const accountsById = new Map<string, Account>();
+  for (const account of [...previous.accounts, ...next.accounts]) {
+    const existing = accountsById.get(account.id);
+    if (!existing) {
+      accountsById.set(account.id, { ...account, contacts: [...account.contacts] });
+      continue;
+    }
+    const accountContacts = new Map<string, Contact>();
+    for (const contact of [...existing.contacts, ...account.contacts]) accountContacts.set(contact.id, contact);
+    existing.contacts = [...accountContacts.values()];
+  }
+
+  const contacts = [...contactsById.values()];
+  return {
+    ...previous,
+    accounts: [...accountsById.values()],
+    contacts,
+    loadedCount: contacts.length,
+    nextCursor: next.nextCursor,
+    warnings: [...new Set([...(previous.warnings ?? []), ...(next.warnings ?? [])])],
+  };
+}
+
+const initialFilters: Filters = { team: "", campaignType: "", regions: [], industries: [], industryGroups: [], lookbackDays: 90 };
+const regions = ["United States", "Canada", "United Kingdom", "Germany", "France", "Netherlands", "India", "Australia", "Singapore"];
+
+export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
+  const router = useRouter();
+  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [openFilter, setOpenFilter] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState("");
+  const [loadingAi, setLoadingAi] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<SearchResponse | null>(null);
+  const [stage, setStage] = useState<"filters" | "accounts" | "contacts">("filters");
+  const [accountOverview, setAccountOverview] = useState<AccountOverviewResponse | null>(null);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
+  const [accountListFilters, setAccountListFilters] = useState<AccountListFilters>(initialAccountListFilters);
+  const [loadingAccountMore, setLoadingAccountMore] = useState(false);
+  const [loadingNext, setLoadingNext] = useState(false);
+  const [tab, setTab] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [notice, setNotice] = useState("");
+  const [autoSelecting, setAutoSelecting] = useState(false);
+  const [checkingChannel, setCheckingChannel] = useState<"email" | "call" | null>(null);
+  const [emailEligibility, setEmailEligibility] = useState<EligibilityResponse | null>(null);
+  const [callEligibility, setCallEligibility] = useState<EligibilityResponse | null>(null);
+  const selectionTouchedRef = useRef(false);
+  const autoSelectionRunRef = useRef(0);
+
+  const visibleContacts = useMemo(() => {
+    let items = result?.contacts ?? [];
+    if (tab === "email") items = items.filter((c) => c.engagement.emailEngaged);
+    if (tab === "call") items = items.filter((c) => c.engagement.callEngaged);
+    if (tab === "task") items = items.filter((c) => c.engagement.taskEngaged);
+    if (tab === "not") items = items.filter((c) => !c.engaged);
+    if (tab === "email-eligible") items = items.filter((c) => !c.hasOptedOutOfEmail);
+    if (tab === "call-eligible") items = items.filter((c) => !c.doNotCall);
+    const term = search.toLowerCase().trim();
+    if (term) items = items.filter((c) => [c.name, c.email, c.phone, c.title].some((v) => v.toLowerCase().includes(term)));
+    return items;
+  }, [result, tab, search]);
+
+  const visibleAccounts = useMemo(() => {
+    const accounts = accountOverview?.accounts ?? [];
+    const term = accountListFilters.search.trim().toLowerCase();
+
+    const inRange = (value: number | null, minText: string, maxText: string) => {
+      if (value === null) return !minText && !maxText;
+      const min = minText.trim() === "" ? null : Number(minText);
+      const max = maxText.trim() === "" ? null : Number(maxText);
+      if (min !== null && Number.isFinite(min) && value < min) return false;
+      if (max !== null && Number.isFinite(max) && value > max) return false;
+      return true;
+    };
+
+    const filtered = accounts.filter((account) => {
+      const accountRegion = [account.region, account.state].filter(Boolean).join(", ");
+      if (term && ![account.name, account.industry, accountRegion].some((value) => value.toLowerCase().includes(term))) return false;
+      if (accountListFilters.industry && account.industry !== accountListFilters.industry) return false;
+      if (accountListFilters.region && accountRegion !== accountListFilters.region) return false;
+      if (!inRange(account.totalContacts, accountListFilters.minContacts, accountListFilters.maxContacts)) return false;
+      if (!inRange(account.engagedContacts, accountListFilters.minEngaged, accountListFilters.maxEngaged)) return false;
+      if (!inRange(account.notEngagedContacts, accountListFilters.minNotEngaged, accountListFilters.maxNotEngaged)) return false;
+      return true;
+    });
+
+    const valueForSort = (account: AccountOverviewRow) => {
+      if (accountListFilters.sortBy.startsWith("contacts")) return account.totalContacts ?? -1;
+      if (accountListFilters.sortBy.startsWith("engaged")) return account.engagedContacts ?? -1;
+      if (accountListFilters.sortBy.startsWith("not-engaged")) return account.notEngagedContacts ?? -1;
+      return 0;
+    };
+    return [...filtered].sort((a, b) => {
+      if (accountListFilters.sortBy === "name") return a.name.localeCompare(b.name);
+      const diff = valueForSort(b) - valueForSort(a);
+      return accountListFilters.sortBy.endsWith("asc") ? -diff : diff;
+    });
+  }, [accountOverview?.accounts, accountListFilters]);
+
+  useEffect(() => {
+    const jobId = result?.metricsJobId;
+    if (!jobId || result?.metricsStatus === "completed" || result?.metricsStatus === "failed") return;
+
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/accounts/metrics?jobId=${encodeURIComponent(jobId)}`, {
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not retrieve audience analytics status.");
+        if (cancelled) return;
+
+        setResult((previous) => {
+          if (!previous || previous.metricsJobId !== jobId) return previous;
+          return {
+            ...previous,
+            metricsStatus: data.status,
+            metricsProcessed: data.processedContacts,
+            metricsTotal: data.totalContacts,
+            summary: data.summary ? { ...previous.summary, ...data.summary } : previous.summary,
+            ...(data.error ? { metricsError: data.error } : {}),
+          };
+        });
+
+        if (data.status === "queued" || data.status === "running") {
+          timeout = setTimeout(poll, 2000);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setResult((previous) => previous?.metricsJobId === jobId
+          ? {
+              ...previous,
+              metricsStatus: "failed",
+              metricsError: error instanceof Error ? error.message : "Audience analytics failed.",
+            }
+          : previous);
+      }
+    };
+
+    timeout = setTimeout(poll, 500);
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [result?.metricsJobId]);
+
+  useEffect(() => {
+    const jobId = accountOverview?.metricsJobId;
+    if (!jobId || accountOverview?.metricsStatus === "completed" || accountOverview?.metricsStatus === "failed") return;
+
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/accounts/metrics?jobId=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not retrieve Account metrics.");
+        if (cancelled) return;
+
+        const byAccount = data.summary?.byAccount ?? {};
+        setAccountOverview((previous) => {
+          if (!previous || previous.metricsJobId !== jobId) return previous;
+          return {
+            ...previous,
+            metricsStatus: data.status,
+            metricsProcessed: data.processedContacts,
+            metricsTotal: data.totalContacts,
+            metricsSummary: data.summary ?? previous.metricsSummary,
+            ...(data.error ? { metricsError: data.error } : {}),
+            accounts: previous.accounts.map((account) => {
+              const metrics = byAccount[account.id];
+              if (metrics) {
+                return {
+                  ...account,
+                  totalContacts: metrics.totalContacts,
+                  engagedContacts: metrics.engagedContacts,
+                  notEngagedContacts: metrics.notEngagedContacts,
+                };
+              }
+              return data.status === "completed"
+                ? { ...account, totalContacts: 0, engagedContacts: 0, notEngagedContacts: 0 }
+                : account;
+            }),
+          };
+        });
+        if (data.status === "queued" || data.status === "running") timeout = setTimeout(poll, 2000);
+      } catch (error) {
+        if (cancelled) return;
+        setAccountOverview((previous) => previous?.metricsJobId === jobId
+          ? { ...previous, metricsStatus: "failed", metricsError: error instanceof Error ? error.message : "Account metrics failed." }
+          : previous);
+      }
+    };
+    timeout = setTimeout(poll, 500);
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [accountOverview?.metricsJobId]);
+
+  function toggleValue(key: "regions" | "industries" | "industryGroups", value: string) {
+    setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
+  }
+  async function parsePrompt() {
+    if (!prompt.trim()) return;
+    setLoadingAi(true); setError("");
+    try {
+      const response = await fetch("/api/campaigns/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not interpret that request.");
+      setFilters({ ...initialFilters, ...data.filters });
+      setNotice("AI suggestions are ready. Review the filters, then find accounts.");
+    } catch (e) { setError(e instanceof Error ? e.message : "AI parsing failed."); }
+    finally { setLoadingAi(false); }
+  }
+  function buildFilterParams() {
+    const params = new URLSearchParams({
+      team: filters.team,
+      campaignType: filters.campaignType,
+      lookbackDays: String(filters.lookbackDays),
+    });
+    const allRegionsSelected = regions.length > 0 && filters.regions.length === regions.length;
+    if (!allRegionsSelected) filters.regions.forEach((value) => params.append("region", value));
+
+    const allIndustryGroupsSelected = INDUSTRY_GROUPS.length > 0 && filters.industryGroups.length === INDUSTRY_GROUPS.length;
+    const allIndividualIndustriesSelected = SALESFORCE_INDUSTRIES.length > 0 && filters.industries.length === SALESFORCE_INDUSTRIES.length;
+    const groupedIndustries = filters.industryGroups.flatMap(
+      (group) => INDUSTRIES_BY_GROUP[group as keyof typeof INDUSTRIES_BY_GROUP] ?? [],
+    );
+    const selectedIndustries = [...new Set([...filters.industries, ...groupedIndustries])];
+    const allKnownIndustriesSelected = SALESFORCE_INDUSTRIES.every((industry) => selectedIndustries.includes(industry));
+    if (!allIndustryGroupsSelected && !allIndividualIndustriesSelected && !allKnownIndustriesSelected) {
+      selectedIndustries.forEach((value) => params.append("industry", value));
+    }
+    return params;
+  }
+
+  async function find() {
+    setLoading(true);
+    setError("");
+    setNotice("");
+    setResult(null);
+    setAccountOverview(null);
+    setSelected([]);
+    setSelectedAccountIds([]);
+    setAccountListFilters(initialAccountListFilters);
+    try {
+      const params = buildFilterParams();
+      const response = await fetch("/api/accounts/overview?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Salesforce Account search failed.");
+      setAccountOverview(data as AccountOverviewResponse);
+      setStage("accounts");
+      setNotice("Matching Accounts loaded. Per-Account contact engagement is being calculated.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Account search failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadMoreAccounts() {
+    if (!accountOverview?.nextCursor || loadingAccountMore) return;
+    setLoadingAccountMore(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        cursor: accountOverview.nextCursor,
+        lookbackDays: String(filters.lookbackDays),
+        metricsJobId: accountOverview.metricsJobId,
+      });
+      const response = await fetch("/api/accounts/overview?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load more Accounts.");
+      setAccountOverview((previous) => previous ? {
+        ...previous,
+        accounts: [...previous.accounts, ...data.accounts],
+        nextCursor: data.nextCursor,
+        metricsJobId: data.metricsJobId,
+        metricsStatus: data.metricsStatus,
+        metricsProcessed: data.metricsProcessed,
+        metricsTotal: data.metricsTotal,
+        metricsSummary: data.metricsSummary ?? previous.metricsSummary,
+        metricsError: data.metricsError,
+
+      } : data);
+      setNotice(`Loaded another Account batch. ${Math.min(accountOverview.accounts.length + data.accounts.length, accountOverview.totalAccounts).toLocaleString()} of ${accountOverview.totalAccounts.toLocaleString()} Accounts shown.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load Accounts.");
+    } finally {
+      setLoadingAccountMore(false);
+    }
+  }
+
+  function toggleAccount(id: string) {
+    const isAlreadySelected = selectedAccountIds.includes(id);
+    if (!isAlreadySelected && selectedAccountIds.length >= 50) {
+      setError("You can select up to 50 Accounts for one contact discovery batch.");
+      return;
+    }
+    setSelectedAccountIds((previous) => previous.includes(id)
+      ? previous.filter((value) => value !== id)
+      : [...previous, id]);
+    setError("");
+  }
+
+  function toggleVisibleAccounts(checked: boolean) {
+    const visibleIds = visibleAccounts.map((account) => account.id);
+    if (checked && new Set([...selectedAccountIds, ...visibleIds]).size > 50) {
+      setError("You can select up to 50 Accounts for one contact discovery batch. Select fewer Accounts or deselect some first.");
+      return;
+    }
+    setSelectedAccountIds((previous) => checked
+      ? [...new Set([...previous, ...visibleIds])]
+      : previous.filter((id) => !visibleIds.includes(id)));
+    setError("");
+  }
+
+  async function nextToContacts() {
+    if (!selectedAccountIds.length || loadingNext) return;
+    setLoadingNext(true);
+    setError("");
+    setNotice("");
+    setSelected([]);
+    try {
+      const params = new URLSearchParams({ lookbackDays: String(filters.lookbackDays) });
+      selectedAccountIds.forEach((id) => params.append("accountId", id));
+      const response = await fetch("/api/accounts?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load Contacts for selected Accounts.");
+      const initialResult = data as SearchResponse;
+      selectionTouchedRef.current = false;
+      setEmailEligibility(null);
+      setCallEligibility(null);
+      setResult(initialResult);
+      setStage("contacts");
+      setTab("all");
+      setSearch("");
+      setSelected(initialResult.contacts.filter((contact) => !contact.engaged).slice(0, 10).map((contact) => contact.id));
+      setNotice("Loaded Contacts. Automatically selecting the first 10 non-engaged Contacts in Salesforce name order.");
+      void completeAutomaticSelection(initialResult);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open selected Accounts.");
+    } finally {
+      setLoadingNext(false);
+    }
+  }
+
+  async function completeAutomaticSelection(initialResult: SearchResponse) {
+    const runId = ++autoSelectionRunRef.current;
+    let workingResult = initialResult;
+    let defaultIds = workingResult.contacts.filter((contact) => !contact.engaged).slice(0, 10).map((contact) => contact.id);
+
+    if (defaultIds.length >= 10 || !workingResult.nextCursor) {
+      setSelected(defaultIds);
+      setAutoSelecting(false);
+      setNotice(`Automatically selected ${defaultIds.length} non-engaged Contacts.`);
+      return;
+    }
+
+    setAutoSelecting(true);
+    setNotice("Finding the first 10 non-engaged Contacts across the full matching audience...");
+    try {
+      while (defaultIds.length < 10 && workingResult.nextCursor && !selectionTouchedRef.current) {
+        const params = new URLSearchParams({
+          cursor: workingResult.nextCursor,
+          lookbackDays: String(filters.lookbackDays),
+        });
+        const response = await fetch("/api/accounts?" + params.toString(), { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not scan the next Contact page for default selection.");
+        if (runId !== autoSelectionRunRef.current) return;
+
+        workingResult = mergeContactPages(workingResult, data as SearchResponse);
+        defaultIds = workingResult.contacts.filter((contact) => !contact.engaged).slice(0, 10).map((contact) => contact.id);
+        setResult((previous) => previous ? mergeContactPages(previous, data as SearchResponse) : workingResult);
+        if (!selectionTouchedRef.current) setSelected(defaultIds);
+      }
+
+      if (!selectionTouchedRef.current && runId === autoSelectionRunRef.current) {
+        setNotice(`Automatically selected ${defaultIds.length} non-engaged Contacts${defaultIds.length < 10 ? " (all available non-engaged Contacts)" : ""}.`);
+      }
+    } catch (e) {
+      if (runId === autoSelectionRunRef.current) {
+        setError(e instanceof Error ? e.message : "Automatic Contact selection could not be completed.");
+      }
+    } finally {
+      if (runId === autoSelectionRunRef.current) setAutoSelecting(false);
+    }
+  }
+
+  function backToAccounts() {
+    autoSelectionRunRef.current += 1;
+    setAutoSelecting(false);
+    setResult(null);
+    setSelected([]);
+    setStage("accounts");
+    setNotice("Select or change the Accounts for this audience.");
+  }
+
+  function updateAccountListFilter<K extends keyof AccountListFilters>(
+    key: K,
+    value: AccountListFilters[K],
+  ) {
+    setAccountListFilters((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function clearAccountListFilters() {
+    setAccountListFilters(initialAccountListFilters);
+  }
+
+  async function loadMore() {
+    if (!result?.nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        cursor: result.nextCursor,
+        lookbackDays: String(filters.lookbackDays),
+      });
+      const response = await fetch("/api/accounts?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load the next contact page.");
+
+      setResult((previous) => {
+        if (!previous) return data as SearchResponse;
+
+        const contactsById = new Map<string, Contact>();
+        for (const contact of [...previous.contacts, ...data.contacts] as Contact[]) {
+          contactsById.set(contact.id, contact);
+        }
+        const mergedContacts = [...contactsById.values()];
+        const accountsById = new Map<string, Account>();
+
+        for (const account of [...previous.accounts, ...data.accounts] as Account[]) {
+          const existing = accountsById.get(account.id);
+          if (!existing) {
+            accountsById.set(account.id, { ...account, contacts: [...account.contacts] });
+          } else {
+            const accountContacts = new Map<string, Contact>();
+            for (const contact of [...existing.contacts, ...account.contacts]) {
+              accountContacts.set(contact.id, contact);
+            }
+            existing.contacts = [...accountContacts.values()];
+          }
+        }
+
+        return {
+          ...previous,
+          accounts: [...accountsById.values()],
+          contacts: mergedContacts,
+          loadedCount: mergedContacts.length,
+          nextCursor: data.nextCursor,
+          warnings: [...new Set([...(previous.warnings ?? []), ...(data.warnings ?? [])])],
+        };
+      });
+      setNotice(`Loaded additional contacts. ${Math.min(result.contacts.length + data.contacts.length, result.totalSize).toLocaleString()} of ${result.totalSize.toLocaleString()} loaded.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load more contacts.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+  function toggleContact(id: string) {
+    selectionTouchedRef.current = true;
+    setEmailEligibility(null);
+    setCallEligibility(null);
+    setSelected((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
+    setNotice("Manual selection updated. The automatic default selection will not overwrite your changes.");
+  }
+
+  async function checkChannelEligibility(channel: "email" | "call") {
+    if (!selected.length || checkingChannel) return;
+    setCheckingChannel(channel);
+    setError("");
+    if (channel === "email") setEmailEligibility(null);
+    else setCallEligibility(null);
+    try {
+      const response = await fetch("/api/campaigns/eligibility", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ channel, contactIds: selected }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not revalidate Contact eligibility.");
+      if (channel === "email") setEmailEligibility(data as EligibilityResponse);
+      else setCallEligibility(data as EligibilityResponse);
+      setNotice(channel === "email"
+        ? `Email eligibility checked: ${data.eligibleIds.length} eligible, ${data.excluded.length} excluded.`
+        : `Calling eligibility checked: ${data.eligibleIds.length} eligible, ${data.excluded.length} excluded.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Eligibility validation failed.");
+    } finally {
+      setCheckingChannel(null);
+    }
+  }
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/");
+    router.refresh();
+  }
+
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <div className="side-brand"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></div>
+      <div className="workspace-label">WORKSPACE</div>
+      <a className="nav-link active"><Search size={17} /> Discover contacts</a>
+      <a className="nav-link disabled"><Mail size={17} /> Email campaigns <span className="soon">Soon</span></a>
+      <a className="nav-link disabled"><Phone size={17} /> Calling campaigns <span className="soon">Soon</span></a>
+      <div className="sidebar-bottom">
+        <div className="help-link"><CircleHelp size={16} /> Help & setup</div>
+        <div className="user-chip"><div className="avatar">{username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{username}</strong><small>Salesforce connected</small></div><button className="logout" onClick={logout} title="Sign out"><ArrowRight size={15} /></button></div>
+      </div>
+    </aside>
+    <section className="main-area">
+      <header className="topbar"><div><span className="breadcrumb">Workspace</span><span className="crumb-divider">/</span><strong>Discover contacts</strong></div><div className="top-user"><span className="connection-dot" /> Salesforce connected <span className="top-divider" /> <span className="sf-user">{salesforceUserId.slice(-5)}</span></div></header>
+      <div className="content-wrap">
+        <div className="page-heading"><div><p className="eyebrow">CAMPAIGN INTELLIGENCE</p><h1>Discover your next customers</h1><p className="subtitle">Find the right accounts and contacts, backed by real Salesforce engagement data.</p></div><div className="step-indicator"><span className={stage === "filters" ? "step-active" : ""}>01</span><span className="step-line" /><span className={stage === "accounts" ? "step-active" : ""}>02</span><span className="step-line" /><span className={stage === "contacts" ? "step-active" : ""}>03</span></div></div>
+
+        {stage !== "contacts" && <section className="prompt-card">
+          <div className="prompt-header"><div className="prompt-icon"><Sparkles size={18} /></div><div><h2>Describe your ideal audience</h2><p>Use everyday language. AI will suggest filters for you to review.</p></div><span className="ai-label">AI ASSISTED</span></div>
+          <div className="prompt-entry"><textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. Digital team, AI campaign, target technology companies in the US and Europe..." rows={2} /><button className="ai-button" onClick={parsePrompt} disabled={loadingAi || !prompt.trim()}>{loadingAi ? <RefreshCw className="spin" size={16} /> : <Sparkles size={16} />}{loadingAi ? "Interpreting" : "Suggest filters"}</button></div>
+          <div className="prompt-foot"><span>Try: <button onClick={() => setPrompt("Technology accounts in United States and United Kingdom, AI campaign, last 90 days")}>Technology in US & UK</button></span><span>Claude never generates Salesforce queries.</span></div>
+        </section>}
+
+        {stage !== "contacts" && <section className="filter-card">
+          <div className="section-title"><div><div className="section-kicker"><Filter size={14} /> SEARCH CRITERIA</div><h2>Refine your audience</h2></div><button className="text-button" onClick={() => { setFilters(initialFilters); setResult(null); setAccountOverview(null); setSelected([]); setSelectedAccountIds([]); setStage("filters"); }}>Reset filters</button></div>
+          <div className="field-grid">
+            <label className="field"><span>Sales team</span><input value={filters.team} onChange={(e) => setFilters({ ...filters, team: e.target.value })} placeholder="Any team" /></label>
+            <label className="field"><span>Campaign type</span><input value={filters.campaignType} onChange={(e) => setFilters({ ...filters, campaignType: e.target.value })} placeholder="e.g. AI, Digital" /></label>
+            <label className="field"><span>Engagement lookback</span><select value={filters.lookbackDays} onChange={(e) => setFilters({ ...filters, lookbackDays: Number(e.target.value) })}><option value={30}>Last 30 days</option><option value={60}>Last 60 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option></select><ChevronDown className="select-chevron" size={14} /></label>
+          </div>
+          <div className="multi-grid">
+            <MultiSelectDropdown
+              id="regions"
+              label="Target regions"
+              options={regions}
+              selected={filters.regions}
+              placeholder="All regions"
+              open={openFilter === "regions"}
+              onOpenChange={(open) => setOpenFilter(open ? "regions" : null)}
+              onToggle={(value) => toggleValue("regions", value)}
+            />
+            <MultiSelectDropdown
+              id="industry-groups"
+              label="Industry groups"
+              options={INDUSTRY_GROUPS}
+              selected={filters.industryGroups}
+              placeholder="All industry groups"
+              open={openFilter === "industry-groups"}
+              onOpenChange={(open) => setOpenFilter(open ? "industry-groups" : null)}
+              onToggle={(value) => toggleValue("industryGroups", value)}
+            />
+            <MultiSelectDropdown
+              id="industries"
+              label="Individual industries"
+              options={SALESFORCE_INDUSTRIES}
+              selected={filters.industries}
+              placeholder="All industries"
+              open={openFilter === "industries"}
+              onOpenChange={(open) => setOpenFilter(open ? "industries" : null)}
+              onToggle={(value) => toggleValue("industries", value)}
+            />
+          </div>
+          <div className="filter-actions"><p>Review your filters before querying Salesforce.</p><button className="primary-button" disabled={loading} onClick={find}>{loading ? <RefreshCw size={16} className="spin" /> : <Search size={16} />}{loading ? "Finding accounts..." : "Find accounts"}<ArrowRight size={16} /></button></div>
+        </section>}
+
+        {error && <div className="alert error"><X size={16} />{error}</div>}
+        {notice && <div className="alert success"><Check size={16} />{notice}</div>}
+        {accountOverview?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
+        {result?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
+
+        {stage === "accounts" && accountOverview && (
+          <>
+          <section className="metrics-grid account-overview-metrics">
+            <Metric label="Accounts represented" value={accountOverview.totalAccounts} icon={<Building2 size={17} />} note="All matching Accounts" />
+            <Metric label="Matching contacts" value={accountOverview.metricsTotal} icon={<Users size={17} />} note="Contacts across all matching Accounts" />
+            <Metric label="Engaged contacts" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.engaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Activity size={17} />} note={accountOverview.metricsStatus === "completed" ? "Across the full audience" : "Full-audience calculation"} />
+            <Metric label="Not engaged" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.notEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Users size={17} />} note={accountOverview.metricsStatus === "completed" ? "Across the full audience" : "Full-audience calculation"} />
+            <Metric label="Email activity" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.emailEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Mail size={17} />} note="Distinct Contacts with email activity" />
+            <Metric label="Call activity" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.callEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Phone size={17} />} note="Distinct Contacts with call activity" />
+            <Metric label="Other tasks" value={accountOverview.metricsStatus === "completed" ? accountOverview.metricsSummary?.taskEngaged ?? 0 : accountOverview.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Check size={17} />} note="Distinct Contacts with other tasks" />
+          </section>
+          {accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? (
+            <section className="metrics-progress account-metrics-progress" aria-live="polite">
+              <div className="metrics-progress-heading">
+                <span><strong>Calculating engagement across all matching Accounts</strong><small>{accountOverview.metricsProcessed.toLocaleString()} of {accountOverview.metricsTotal.toLocaleString()} Contacts processed</small></span>
+                <b>{Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%</b>
+              </div>
+              <div className="metrics-progress-track"><i style={{ width: `${Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%` }} /></div>
+            </section>
+          ) : null}
+          <section className="results-card account-selection-card">
+            <div className="results-heading">
+              <div>
+                <div className="section-kicker"><Building2 size={14} /> STEP 02 · MATCHING ACCOUNTS</div>
+                <h2>Select the Accounts for your campaign</h2>
+                <p>{accountOverview.totalAccounts.toLocaleString()} matching Accounts · {accountOverview.accounts.length.toLocaleString()} loaded · {visibleAccounts.length.toLocaleString()} shown after filters</p>
+              </div>
+              <div className="account-overview-total">
+                <strong>{selectedAccountIds.length.toLocaleString()}</strong>
+                <small>selected</small>
+              </div>
+            </div>
+
+            {accountOverview.metricsStatus === "failed" && (
+              <div className="alert error"><X size={16} />Could not calculate Account engagement totals: {accountOverview.metricsError || "Unknown error"}. Account selection is available, but counts are incomplete. Refresh the Account search to retry.</div>
+            )}
+
+            <div className="account-filter-panel">
+              <div className="account-filter-heading">
+                <div><strong><Filter size={13} /> Filter and sort Accounts</strong><small>{visibleAccounts.length.toLocaleString()} of {accountOverview.accounts.length.toLocaleString()} loaded Accounts match these filters</small></div>
+                <button className="text-button" type="button" onClick={clearAccountListFilters}>Clear filters</button>
+              </div>
+              <div className="account-filter-grid">
+                <label className="account-filter-field account-search-field">
+                  <span>Account name</span>
+                  <div className="account-filter-input-icon"><Search size={13} /><input value={accountListFilters.search} onChange={(event) => updateAccountListFilter("search", event.target.value)} placeholder="Search account, industry or region" /></div>
+                </label>
+                <label className="account-filter-field">
+                  <span>Industry</span>
+                  <select value={accountListFilters.industry} onChange={(event) => updateAccountListFilter("industry", event.target.value)}>
+                    <option value="">All industries</option>
+                    {[...new Set(accountOverview.accounts.map((account) => account.industry).filter(Boolean))].sort().map((industry) => <option key={industry} value={industry}>{industry}</option>)}
+                  </select>
+                </label>
+                <label className="account-filter-field">
+                  <span>Region</span>
+                  <select value={accountListFilters.region} onChange={(event) => updateAccountListFilter("region", event.target.value)}>
+                    <option value="">All regions</option>
+                    {[...new Set(accountOverview.accounts.map((account) => [account.region, account.state].filter(Boolean).join(", ")).filter(Boolean))].sort().map((region) => <option key={region} value={region}>{region}</option>)}
+                  </select>
+                </label>
+                <label className="account-filter-field account-sort-field">
+                  <span>Sort Accounts by</span>
+                  <select value={accountListFilters.sortBy} onChange={(event) => updateAccountListFilter("sortBy", event.target.value as AccountListFilters["sortBy"])}>
+                    <option value="name">Account name (A–Z)</option>
+                    <option value="contacts-desc">Most contacts</option>
+                    <option value="contacts-asc">Fewest contacts</option>
+                    <option value="engaged-desc">Most engaged contacts</option>
+                    <option value="engaged-asc">Fewest engaged contacts</option>
+                    <option value="not-engaged-desc">Most non-engaged contacts</option>
+                    <option value="not-engaged-asc">Fewest non-engaged contacts</option>
+                  </select>
+                </label>
+                <div className="account-range-filter">
+                  <span>Total contacts</span>
+                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minContacts} onChange={(event) => updateAccountListFilter("minContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxContacts} onChange={(event) => updateAccountListFilter("maxContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                </div>
+                <div className="account-range-filter">
+                  <span>Engaged contacts</span>
+                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minEngaged} onChange={(event) => updateAccountListFilter("minEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxEngaged} onChange={(event) => updateAccountListFilter("maxEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                </div>
+                <div className="account-range-filter">
+                  <span>Not engaged contacts</span>
+                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minNotEngaged} onChange={(event) => updateAccountListFilter("minNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxNotEngaged} onChange={(event) => updateAccountListFilter("maxNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                </div>
+              </div>
+              {accountOverview.metricsStatus !== "completed" && <small className="account-filter-hint">Contact-count filters become available after the full engagement calculation finishes.</small>}
+            </div>
+
+            <div className="table-wrap">
+              <table className="account-selection-table">
+                <thead><tr>
+                  <th><input type="checkbox" aria-label="Select all displayed Accounts" checked={visibleAccounts.length > 0 && visibleAccounts.every((account) => selectedAccountIds.includes(account.id))} onChange={(event) => toggleVisibleAccounts(event.target.checked)} /></th>
+                  <th>ACCOUNT</th><th>INDUSTRY</th><th>REGION</th><th>TOTAL CONTACTS</th><th>ENGAGED</th><th>NOT ENGAGED</th>
+                </tr></thead>
+                <tbody>
+                  {visibleAccounts.map((account) => (
+                    <tr key={account.id} className={selectedAccountIds.includes(account.id) ? "account-row-selected" : ""}>
+                      <td><input type="checkbox" checked={selectedAccountIds.includes(account.id)} onChange={() => toggleAccount(account.id)} aria-label={`Select ${account.name}`} /></td>
+                      <td><strong className="account-name">{account.name || "Unnamed Account"}</strong></td>
+                      <td><span className="table-text">{account.industry || "—"}</span></td>
+                      <td><span className="table-text">{[account.region, account.state].filter(Boolean).join(", ") || "—"}</span></td>
+                      <td><strong className="account-count">{account.totalContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.totalContacts.toLocaleString()}</strong></td>
+                      <td><span className="account-engaged-count">{account.engagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.engagedContacts.toLocaleString()}</span></td>
+                      <td><span className="account-not-engaged-count">{account.notEngagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.notEngagedContacts.toLocaleString()}</span></td>
+                    </tr>
+                  ))}
+                  {!visibleAccounts.length && <tr><td colSpan={7} className="empty-state">No Accounts match the current filters. Try clearing one or more filters.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="account-selection-footer">
+              <span>{visibleAccounts.length} shown · {selectedAccountIds.length} selected · Selection is retained when filters change.</span>
+              <div className="account-selection-actions">
+                {accountOverview.nextCursor && <button className="load-more-button" type="button" onClick={loadMoreAccounts} disabled={loadingAccountMore || accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running"}>
+                  {loadingAccountMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                  {loadingAccountMore ? "Loading..." : accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? "Calculating current Accounts..." : "Load 100 more Accounts"}
+                </button>}
+                <button className="primary-button" type="button" onClick={nextToContacts} disabled={!selectedAccountIds.length || loadingNext || accountOverview.metricsStatus !== "completed"}>
+                  {loadingNext ? <RefreshCw size={15} className="spin" /> : <Users size={15} />}
+                  {loadingNext ? "Loading contacts..." : accountOverview.metricsStatus !== "completed" ? "Calculating Account metrics..." : `Next · ${selectedAccountIds.length} Accounts`}
+                  <ArrowRight size={15} />
+                </button>
+              </div>
+            </div>
+          </section>
+          </>
+        )}
+
+        {stage === "contacts" && result && <>
+          <section className="metrics-grid">
+            <Metric label="Selected accounts" value={result.totalAccounts} icon={<Building2 size={17} />} note="Accounts included in this audience" />
+            <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note="Full Salesforce audience" />
+            <Metric label="Engaged contacts" value={result.metricsStatus === "completed" ? result.summary.engaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Activity size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Not engaged" value={result.metricsStatus === "completed" ? result.summary.notEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Users size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Email activity" value={result.metricsStatus === "completed" ? result.summary.emailEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Mail size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with email activity" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Call activity" value={result.metricsStatus === "completed" ? result.summary.callEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Phone size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with call activity" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+            <Metric label="Other tasks" value={result.metricsStatus === "completed" ? result.summary.taskEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Check size={17} />} note={result.metricsStatus === "completed" ? "Distinct Contacts with other tasks" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
+          </section>
+          {result.metricsStatus === "queued" || result.metricsStatus === "running" ? (
+            <section className="metrics-progress" aria-live="polite">
+              <div className="metrics-progress-heading">
+                <span><strong>Calculating engagement across the full audience</strong><small>{result.metricsProcessed.toLocaleString()} of {result.metricsTotal.toLocaleString()} Contacts processed</small></span>
+                <b>{Math.floor(result.metricsTotal ? result.metricsProcessed / result.metricsTotal * 100 : 0)}%</b>
+              </div>
+              <div className="metrics-progress-track"><i style={{ width: `${Math.floor(result.metricsTotal ? result.metricsProcessed / result.metricsTotal * 100 : 0)}%` }} /></div>
+            </section>
+          ) : null}
+          {result.metricsStatus === "failed" && (
+            <div className="alert error"><X size={16} />Full-audience engagement calculation failed: {result.metricsError || "Unknown error"}. The KPI cards are not showing partial-page counts as final totals. Run Find accounts again after resolving the issue.</div>
+          )}
+          <section className="selection-action-panel">
+            <div className="selection-action-heading">
+              <div>
+                <div className="section-kicker"><Users size={14} /> STEP 03 · CONTACT SELECTION</div>
+                <h2>{selected.length.toLocaleString()} Contacts selected</h2>
+                <p>{autoSelecting
+                  ? "Searching subsequent Salesforce pages for the first 10 non-engaged Contacts..."
+                  : "Default: first 10 non-engaged Contacts in Salesforce name order. You can change the selection manually below."}</p>
+              </div>
+              <div className="selection-action-buttons">
+                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
+                  <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
+                </button>
+                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
+                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
+                </button>
+              </div>
+            </div>
+            <div className="selection-summary-grid">
+              <div className="selection-summary-item">
+                <small>Selected</small>
+                <strong>{selected.length.toLocaleString()}</strong>
+                <span>Manual selection is enabled</span>
+              </div>
+              <div className="selection-summary-item">
+                <small>Email eligible</small>
+                <strong>{emailEligibility ? emailEligibility.eligibleIds.length.toLocaleString() : "—"}</strong>
+                <span>{emailEligibility ? `Excluded: ${emailEligibility.excluded.length}` : "Run email eligibility check"}</span>
+              </div>
+              <div className="selection-summary-item">
+                <small>Calling eligible</small>
+                <strong>{callEligibility ? callEligibility.eligibleIds.length.toLocaleString() : "—"}</strong>
+                <span>{callEligibility ? `Excluded: ${callEligibility.excluded.length}` : "Run calling eligibility check"}</span>
+              </div>
+            </div>
+            {emailEligibility && (
+              <div className={emailEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
+                {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
+                {emailEligibility.excluded.slice(0, 5).map((item) => (
+                  <span key={item.id}>{item.id.slice(-5)}: {item.reasons.join(" ")}</span>
+                ))}
+                {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
+              </div>
+            )}
+            {callEligibility && (
+              <div className={callEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                <strong>Calling check: {callEligibility.eligibleIds.length} eligible · {callEligibility.excluded.length} excluded</strong>
+                {!callEligibility.verificationAvailable && <span>{callEligibility.message || "Calling eligibility could not be verified."}</span>}
+                {callEligibility.excluded.slice(0, 5).map((item) => (
+                  <span key={item.id}>{item.id.slice(-5)}: {item.reasons.join(" ")}</span>
+                ))}
+                {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
+              </div>
+            )}
+          </section>
+          <section className="results-card">
+            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools"><button className="text-button" type="button" onClick={backToAccounts}>← Change Accounts</button><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button></div></div>
+            <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
+            <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
+            <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => { selectionTouchedRef.current = true; setEmailEligibility(null); setCallEligibility(null); setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id))); setNotice("Manual selection updated for the currently filtered Contacts."); }} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
+              {visibleContacts.map((contact) => {
+                const account = result.accounts.find((a) => a.id === contact.accountId);
+                return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.phone || "—"}</span>{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
+              })}
+              {!visibleContacts.length && <tr><td colSpan={7} className="empty-state">No contacts match this view. Try another filter.</td></tr>}
+            </tbody></table></div>
+            <div className="table-footer">
+              <span>{visibleContacts.length} contacts shown · {selected.length} selected</span>
+              <span>Salesforce records remain permission-scoped to your login.</span>
+              {result.nextCursor && <button className="load-more-button" type="button" onClick={loadMore} disabled={loadingMore || autoSelecting}>
+                {loadingMore || autoSelecting ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                {autoSelecting ? "Finding default contacts..." : loadingMore ? "Loading..." : `Load 100 more · ${Math.max(0, result.totalSize - result.contacts.length).toLocaleString()} remaining`}
+              </button>}
+            </div>
+          </section>
+        </>}
+        <footer className="page-footer"><span>Campaign Manager · Discovery workspace</span><span>Salesforce permissions respected · Tokens encrypted at rest</span></footer>
+      </div>
+    </section>
+  </main>;
+}
+
+function Metric({ label, value, icon, note }: { label: string; value: number | string; icon: React.ReactNode; note: string }) {
+  const displayValue = typeof value === "number" ? value.toLocaleString() : value;
+  return <div className="metric-card"><div className="metric-top"><span>{label}</span><i>{icon}</i></div><strong>{displayValue}</strong><small>{note}</small></div>;
+}
+function Engagement({ contact }: { contact: Contact }) {
+  if (!contact.engaged) return <span className="status-badge neutral">Not engaged</span>;
+  const latest = [contact.engagement.lastEmailAt, contact.engagement.lastCallAt, contact.engagement.lastTaskAt].filter(Boolean).sort().reverse()[0];
+  return <span className="status-badge engaged"><span /> Engaged <small>{latest ? new Date(latest).toLocaleDateString() : ""}</small></span>;
+}
+
+type MultiSelectDropdownProps = {
+  id: string;
+  label: string;
+  options: readonly string[];
+  selected: string[];
+  placeholder: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onToggle: (value: string) => void;
+};
+
+function MultiSelectDropdown({
+  id, label, options, selected, placeholder, open, onOpenChange, onToggle,
+}: MultiSelectDropdownProps) {
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        onOpenChange(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onOpenChange(false);
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onOpenChange]);
+
+  const filteredOptions = options.filter((option) =>
+    option.toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const selectedFilteredCount = filteredOptions.filter((option) => selected.includes(option)).length;
+  const allFilteredSelected = filteredOptions.length > 0 && selectedFilteredCount === filteredOptions.length;
+  const someFilteredSelected = selectedFilteredCount > 0;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someFilteredSelected && !allFilteredSelected;
+    }
+  }, [someFilteredSelected, allFilteredSelected]);
+
+  function toggleAllFiltered(checked: boolean) {
+    filteredOptions.forEach((option) => {
+      const isSelected = selected.includes(option);
+      if (checked && !isSelected) onToggle(option);
+      if (!checked && isSelected) onToggle(option);
+    });
+  }
+
+  const allOptionsSelected = options.length > 0 && selected.length === options.length;
+  const summary = allOptionsSelected
+    ? placeholder
+    : selected.length === 0
+      ? placeholder
+      : selected.length === 1
+        ? selected[0]
+        : `${selected.length} selected`;
+
+  return (
+    <div className="multi-field">
+      <span>{label}</span>
+      <div ref={rootRef} className={open ? "multi-select-dropdown open" : "multi-select-dropdown"}>
+        <button
+          className="multi-select-trigger"
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${id}-menu`}
+          onClick={() => onOpenChange(!open)}
+        >
+          <span className={selected.length ? "dropdown-summary selected" : "dropdown-summary"}>{summary}</span>
+          <ChevronDown size={15} />
+        </button>
+        {open && (
+          <div className="multi-select-menu" id={`${id}-menu`}>
+            <input
+              className="multi-select-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={`Search ${label.toLowerCase()}...`}
+            />
+            <label className="multi-select-select-all">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                checked={allFilteredSelected}
+                disabled={filteredOptions.length === 0}
+                onChange={(event) => toggleAllFiltered(event.target.checked)}
+              />
+              <span>Select all shown</span>
+              <small>{selectedFilteredCount}/{filteredOptions.length}</small>
+            </label>
+            <div className="multi-select-options">
+              {filteredOptions.map((option) => (
+                <label className="multi-select-option" key={option}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(option)}
+                    onChange={() => onToggle(option)}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+              {!filteredOptions.length && <div className="dropdown-empty">No matches found</div>}
+            </div>
+            {selected.length > 0 && (
+              <button
+                className="dropdown-clear"
+                type="button"
+                onClick={() => selected.forEach(onToggle)}
+              >
+                Clear selection
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <small className="dropdown-hint">
+        {selected.length === 0 || allOptionsSelected
+          ? "No filter applied"
+          : selected.length === 1
+            ? "1 selected"
+            : `${selected.length} selected`}
+      </small>
+    </div>
+  );
+}

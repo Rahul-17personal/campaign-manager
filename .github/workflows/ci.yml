@@ -1,0 +1,30 @@
+name: Campaign Manager CI
+
+on:
+  push:
+    branches: ["main", "phase1/**", "phase2a/**"]
+  pull_request:
+    branches: ["main", "phase1/**"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The runner's bundled npm 10.9.9 currently fails during dependency-tree
+      # resolution for this repository. Upgrade npm before resolving dependencies.
+      - run: npm install --global npm@latest
+      - run: npm --version
+      - run: npm cache clean --force
+      - run: npm install --no-audit --no-fund
+      - run: npx prisma validate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/campaign_manager?schema=public
+      - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/campaign_manager?schema=public
+      - run: npm run typecheck
+      - run: npm test
