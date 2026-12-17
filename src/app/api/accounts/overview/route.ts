@@ -52,6 +52,7 @@ export async function GET(request: NextRequest) {
     const client = await SalesforceClient.forUser(auth.user.id);
     const cursorId = request.nextUrl.searchParams.get("cursor");
     let page: ContactSearchPage<AccountListRecord>;
+    let warnings: string[] = [];
 
     if (cursorId) {
       page = await readContactSearchCursor<AccountListRecord>(cursorId, auth.user.id, client, "accounts");
@@ -63,7 +64,6 @@ export async function GET(request: NextRequest) {
         regions: parsed.data.region,
         industries: parsed.data.industry,
       });
-      const warnings: string[] = [];
       const where = buildAccountFilterWhere(filters, warnings);
       const a = sfFields.account;
       const select = [...new Set([
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       metricsStatus: "queued",
       metricsProcessed: 0,
       metricsTotal: totalContacts,
-      warnings: [],
+      warnings,
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to search Salesforce Accounts.";
