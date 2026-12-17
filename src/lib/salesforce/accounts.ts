@@ -108,6 +108,8 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
     `Account.${field(sfFields.account.industry)}`,
     `Account.${field(sfFields.account.region)}`,
     `Account.${field(sfFields.account.state)}`,
+    `Account.${field(sfFields.account.timeZone)}`,
+    `Account.${field(sfFields.account.hqRegion)}`,
   ];
 
   // With no Account filters, search the Contact object directly. This includes
@@ -144,6 +146,8 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
       accountIndustry: sfFields.account.industry,
       accountRegion: sfFields.account.region,
       accountState: sfFields.account.state,
+      accountTimeZone: sfFields.account.timeZone,
+      accountHqRegion: sfFields.account.hqRegion,
     },
   };
 }
@@ -153,7 +157,7 @@ export function mapContactSearchRecords(
   fields: Awaited<ReturnType<typeof prepareContactSearch>>["fields"],
 ) {
   const accountMap = new Map<string, {
-    id: string; name: string; industry: string; region: string; state: string; contacts: Array<Record<string, unknown>>;
+    id: string; name: string; industry: string; region: string; state: string; timeZone: string; hqRegion: string; contacts: Array<Record<string, unknown>>;
   }>();
 
   const contacts = records.map((contact) => {
@@ -163,8 +167,10 @@ export function mapContactSearchRecords(
       id: accountId,
       name: String(parent.Name ?? ""),
       industry: String(parent[fields.accountIndustry] ?? parent.Industry ?? ""),
-      region: String(parent[fields.accountRegion] ?? parent.BillingCountry ?? ""),
-      state: String(parent[fields.accountState] ?? parent.BillingState ?? ""),
+      region: String(parent[fields.accountRegion] ?? ""),
+      state: String(parent[fields.accountState] ?? ""),
+      timeZone: String(parent[fields.accountTimeZone] ?? ""),
+      hqRegion: String(parent[fields.accountHqRegion] ?? ""),
       contacts: [] as Array<Record<string, unknown>>,
     };
     if (accountId && !accountMap.has(accountId)) accountMap.set(accountId, account);
