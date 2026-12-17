@@ -25,6 +25,39 @@ describe("evaluateContactEligibility", () => {
     }).eligible).toBe(false);
   });
 
+  it("excludes already engaged Contacts from email eligibility", () => {
+    expect(evaluateContactEligibility("email", {
+      email: "person@example.test",
+      hasOptedOutOfEmail: false,
+      engaged: true,
+      engagementWindowDays: 90,
+    })).toEqual({
+      eligible: false,
+      reasons: ["Contact already has logged engagement within the last 90 days."],
+    });
+  });
+
+  it("excludes already engaged Contacts from calling eligibility", () => {
+    expect(evaluateContactEligibility("call", {
+      phone: "+1 555 0100",
+      doNotCall: false,
+      engaged: true,
+      engagementWindowDays: 30,
+    })).toEqual({
+      eligible: false,
+      reasons: ["Contact already has logged engagement within the last 30 days."],
+    });
+  });
+
+  it("does not exclude a Contact solely for older engagement outside the checked window", () => {
+    expect(evaluateContactEligibility("email", {
+      email: "person@example.test",
+      hasOptedOutOfEmail: false,
+      engaged: false,
+      engagementWindowDays: 90,
+    })).toEqual({ eligible: true, reasons: [] });
+  });
+
   it("allows calling only when phone is present and Do Not Call is explicitly false", () => {
     expect(evaluateContactEligibility("call", {
       phone: "+1 555 0100",
