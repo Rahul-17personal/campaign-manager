@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
     const cursorId = request.nextUrl.searchParams.get("cursor");
     let page: ContactSearchPage<ContactSearchRecord>;
     let warnings: string[] = [];
+    let totalAccounts: number | null = null;
     let fields: Awaited<ReturnType<typeof prepareContactSearch>>["fields"];
 
     if (cursorId) {
@@ -69,6 +70,8 @@ export async function GET(request: NextRequest) {
       fields = prepared.fields;
       warnings = prepared.warnings;
       const firstPage = await client.query<ContactSearchRecord>(prepared.soql);
+      const accountCountResult = await client.queryAggregate<{ accountCount: number }>(prepared.accountCountSoql);
+      totalAccounts = Number(accountCountResult.records[0]?.accountCount ?? 0);
       page = await createContactSearchCursor(auth.user.id, firstPage, client);
     }
 
@@ -99,6 +102,7 @@ export async function GET(request: NextRequest) {
       accounts: mapped.accounts,
       contacts,
       totalSize: page.totalSize,
+      ...(totalAccounts !== null ? { totalAccounts } : {}),
       loadedCount: contacts.length,
       nextCursor: page.nextCursor,
       warnings,
