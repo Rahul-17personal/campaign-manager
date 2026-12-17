@@ -63,7 +63,8 @@ export async function GET(request: NextRequest) {
         regions: parsed.data.region,
         industries: parsed.data.industry,
       });
-      const where = buildAccountFilterWhere(filters);
+      const warnings: string[] = [];
+      const where = buildAccountFilterWhere(filters, warnings);
       const a = sfFields.account;
       const select = [...new Set([
         "Id",
@@ -78,7 +79,9 @@ export async function GET(request: NextRequest) {
     }
 
     const accountIds = page.records.map((account) => account.Id);
-    const contactSoql = `SELECT Id, AccountId FROM Contact WHERE AccountId IN ${soqlIn(accountIds)} ORDER BY Id`;
+    const contactSoql = accountIds.length
+      ? `SELECT Id, AccountId FROM Contact WHERE AccountId IN ${soqlIn(accountIds)} ORDER BY Id`
+      : "SELECT Id, AccountId FROM Contact WHERE Id = null ORDER BY Id";
     const contactCount = accountIds.length
       ? await client.queryAggregate<{ totalContacts: number }>(
           `SELECT COUNT(Id) totalContacts FROM Contact WHERE AccountId IN ${soqlIn(accountIds)}`,
