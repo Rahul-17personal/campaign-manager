@@ -209,10 +209,23 @@ The current unit test covers Email, Call, and other Tasks, EmailMessage engageme
 - `POST /api/campaigns/eligibility` rechecks selected Contact records under the signed-in Salesforce user's permissions. Email requires an address and an explicitly accessible, false email opt-out value. Calling requires a phone number and an explicitly accessible, false `DoNotCall` value. Both channels exclude Contacts with logged Email, Call, or other Task activity (including linked `EmailMessage` records) inside the selected engagement lookback window. Missing field access or unknown values fail closed.
 - This phase implements selection and eligibility preflight only. Microsoft Graph sending and Orum call execution remain in their later integration phases; those execution endpoints must run the same live eligibility check immediately before performing an action.
 
+## Phase 2: Saved campaigns and Salesforce Campaign Member sync
+
+- A personalized email campaign batch is capped at **50 Contacts**. The limit is enforced in Contact selection, the eligibility API, campaign save, and Salesforce sync APIs.
+- Saving a campaign requires a name and a fresh server-side Email eligibility recheck. The save API blocks missing email addresses, email opt-outs, and Contacts with Email, Call, or other Task engagement inside the selected lookback window.
+- Campaigns and their Contact snapshots are stored in PostgreSQL, owned by the authenticated Salesforce user, and recorded in the audit log. In local memory-auth mode, the authenticated Salesforce identity is mirrored to the database to provide a durable campaign owner.
+- The Email campaigns page lists saved batches and displays Salesforce sync state. Start a new audience from Discover contacts.
+- Salesforce sync creates/reuses a deterministic Campaign owned by the signed-in Salesforce user, then inserts missing CampaignMember records in a partial-success Composite API request. Existing Campaign Members are checked before insert and verified after insert, so retries do not intentionally create duplicate members.
+- Each Contact's sync result and Salesforce CampaignMember ID are stored locally. Partial/failed batches can be retried; already-present members are recognized and retained.
+- **Phase 2 does not send email.** The campaign is saved and synchronized to Salesforce only. Microsoft Graph personalized sending is Phase 3.
+
+For local development, start PostgreSQL with `docker compose up -d` and apply migrations with `npx prisma migrate deploy`. Keep `LOCAL_AUTH_MODE=memory` if you want Salesforce login to remain in the local in-memory session store; Campaigns themselves are still persisted in PostgreSQL.
+
 ## Roadmap
 
-1. **Phase 1 (current):** Salesforce login, filters, account/contact discovery, engagement calculation.
-2. **Phase 2:** Save app campaigns, campaign-member sync and Salesforce idempotency/retries.
+1. **Phase 1 (complete):** Salesforce login, filters, account/contact discovery, engagement calculation.
+2. **Phase 2 (implemented):** Save email campaigns (maximum 50 Contacts), sync Salesforce Campaign Members, idempotent retries and saved-campaign listing.
+3. **Phase 3 (next):** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
 3. **Phase 3:** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
 4. **Phase 4:** Orum adapter, dial-list integration, and per-contact outcomes once API docs/credentials are supplied.
 5. **Phase 5:** Optional Reply.io sequence integration behind a disabled feature flag.
@@ -221,7 +234,6 @@ The current unit test covers Email, Call, and other Tasks, EmailMessage engageme
 ## Known limitations in this initial foundation
 
 - Salesforce contact retrieval is capped to 5,000 records per account result page; account pagination is supported by the API offset.
-- EmailMessage query currently uses `RelatedToId`; verify how your Salesforce org relates EmailMessage to Contact. Some orgs use activity relations or address fields.
 - Rate limiter is an in-memory development guard, not a multi-instance production limiter. Use Redis or another shared store for AWS.
 - Refresh-token rotation, revocation, and expiry must be verified against Connected App policies before production use.
 - Run the typecheck and test suite in your development environment after installing dependencies and applying the migration.
