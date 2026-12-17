@@ -43,7 +43,13 @@ export async function calculateEngagement(client: SalesforceClient, contactIds: 
        ORDER BY CreatedDate DESC LIMIT 10000`, 10000),
     client.queryAllPages<EmailRelationRecord>(
       `SELECT Id, EmailMessageId, RelationId FROM EmailMessageRelation
-       WHERE RelationId IN ${ids} LIMIT 10000`, 10000),
+       WHERE RelationId IN ${ids}
+         AND EmailMessageId IN (
+           SELECT Id FROM EmailMessage
+           WHERE MessageDate >= ${since}
+              OR (MessageDate = NULL AND CreatedDate >= ${since})
+         )
+       LIMIT 10000`, 10000),
   ]);
 
   for (const task of tasks) {
@@ -70,8 +76,8 @@ export async function calculateEngagement(client: SalesforceClient, contactIds: 
   if (messageIds.length) {
     const messages = await client.queryAllPages<EmailMessageRecord>(
       `SELECT Id, MessageDate, CreatedDate FROM EmailMessage
-       WHERE Id IN ${soqlIn(messageIds)} AND CreatedDate >= ${since}
-       ORDER BY CreatedDate DESC LIMIT 10000`, 10000);
+       WHERE Id IN ${soqlIn(messageIds)}
+       ORDER BY MessageDate DESC LIMIT 10000`, 10000);
     const messageById = new Map(messages.map((message) => [message.Id, message]));
 
     for (const relation of relations) {
