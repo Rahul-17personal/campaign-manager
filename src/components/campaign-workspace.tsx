@@ -220,7 +220,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         const query = params.toString();
         const response = await fetch("/api/accounts/filter-options" + (query ? "?" + query : ""), { cache: "no-store" });
         const data = await response.json();
-        const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load countries.");
         if (!cancelled) {
           const toOptions = (values: unknown) => Array.isArray(values)
