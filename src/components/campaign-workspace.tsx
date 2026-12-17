@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
 
-type Filters = { team: string; campaignType: string; countries: string; states: string; timeZones: string; hqRegions: string; industries: string[]; industryGroups: string[]; lookbackDays: number };
+type Filters = { team: string; campaignType: string; countries: string[]; states: string; timeZones: string; hqRegions: string; industries: string[]; industryGroups: string[]; lookbackDays: number };
 type Contact = {
   id: string; accountId: string; name: string; firstName: string; lastName: string;
   email: string; phone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
@@ -117,17 +117,16 @@ function mergeContactPages(previous: SearchResponse, next: SearchResponse): Sear
 }
 
 const initialFilters: Filters = {
-  team: "", campaignType: "", countries: "", states: "", timeZones: "", hqRegions: "",
+  team: "", campaignType: "", countries: [], states: "", timeZones: "", hqRegions: "",
   industries: [], industryGroups: [], lookbackDays: 90,
 };
-
-function splitFilterValues(value: string) {
-  return [...new Set(value.split(/[,;\n]/).map((item) => item.trim()).filter(Boolean))];
-}
 
 export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [countryOptions, setCountryOptions] = useState<string[]>([]);
+  const [countryOptionsLoading, setCountryOptionsLoading] = useState(true);
+  const [countryOptionsError, setCountryOptionsError] = useState("");
   const [openFilter, setOpenFilter] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
@@ -201,6 +200,33 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       return accountListFilters.sortBy.endsWith("asc") ? -diff : diff;
     });
   }, [accountOverview?.accounts, accountListFilters]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCountryOptions() {
+      setCountryOptionsLoading(true);
+      setCountryOptionsError("");
+      try {
+        const response = await fetch("/api/accounts/filter-options", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load countries.");
+        if (!cancelled) {
+          const options = Array.isArray(data.countries)
+            ? data.countries.filter((value: unknown): value is string => typeof value === "string" && value.trim().length > 0)
+            : [];
+          setCountryOptions(options);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setCountryOptionsError(error instanceof Error ? error.message : "Could not load countries from Salesforce.");
+        }
+      } finally {
+        if (!cancelled) setCountryOptionsLoading(false);
+      }
+    }
+    void loadCountryOptions();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const jobId = result?.metricsJobId;
@@ -306,7 +332,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     };
   }, [accountOverview?.metricsJobId]);
 
-  function toggleValue(key: "industries" | "industryGroups", value: string) {
+  function toggleValue(key: "countries" | "industries" | "industryGroups", value: string) {
     setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
   }
   async function parsePrompt() {
@@ -321,7 +347,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         ...initialFilters,
         team: suggested.team ?? "",
         campaignType: suggested.campaignType ?? "",
-        countries: [...(suggested.countries ?? []), ...(suggested.regions ?? [])].join(", "),
+        countries: [...new Set([...(suggested.countries ?? []), ...(suggested.regions ?? [])])],
         states: (suggested.states ?? []).join(", "),
         timeZones: (suggested.timeZones ?? []).join(", "),
         hqRegions: (suggested.hqRegions ?? []).join(", "),
@@ -339,7 +365,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       campaignType: filters.campaignType,
       lookbackDays: String(filters.lookbackDays),
     });
-    splitFilterValues(filters.countries).forEach((value) => params.append("country", value));
+    filters.countries.forEach((value) => params.append("country", value));
     splitFilterValues(filters.states).forEach((value) => params.append("state", value));
     splitFilterValues(filters.timeZones).forEach((value) => params.append("timeZone", value));
     splitFilterValues(filters.hqRegions).forEach((value) => params.append("hqRegion", value));
@@ -655,11 +681,19 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <label className="field"><span>Engagement lookback</span><select value={filters.lookbackDays} onChange={(e) => setFilters({ ...filters, lookbackDays: Number(e.target.value) })}><option value={30}>Last 30 days</option><option value={60}>Last 60 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option></select><ChevronDown className="select-chevron" size={14} /></label>
           </div>
           <div className="multi-grid">
-            <label className="field">
-              <span>Country · Country__c</span>
-              <input value={filters.countries} onChange={(event) => setFilters({ ...filters, countries: event.target.value })} placeholder="Enter exact value(s)" />
-              <small className="sub-field-label">Multiple values: separate with commas</small>
-            </label>
+            <div className="field">
+              <MultiSelectDropdown
+                id="countries"
+                label="Country"
+                options={countryOptions}
+                selected={filters.countries}
+                placeholder={countryOptionsLoading ? "Loading countries..." : "All countries"}
+                open={openFilter === "countries"}
+                onOpenChange={(open) => setOpenFilter(open ? "countries" : null)}
+                onToggle={(value) => toggleValue("countries", value)}
+              />
+              {countryOptionsError && <small className="sub-field-label">{countryOptionsError}</small>}
+            </div>
             <label className="field">
               <span>State · State__c</span>
               <input value={filters.states} onChange={(event) => setFilters({ ...filters, states: event.target.value })} placeholder="Enter exact value(s)" />
