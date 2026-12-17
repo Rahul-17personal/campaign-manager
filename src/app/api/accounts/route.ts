@@ -6,6 +6,7 @@ import { SalesforceClient } from "@/lib/salesforce/client";
 import { prepareContactSearch, mapContactSearchRecords, type ContactSearchRecord } from "@/lib/salesforce/accounts";
 import { createContactSearchCursor, readContactSearchCursor, type ContactSearchPage } from "@/lib/salesforce/contact-search-cursor";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
+import { soqlIn } from "@/lib/salesforce/field-map";
 import { startAudienceMetricsJob } from "@/lib/salesforce/audience-metrics";
 import { log } from "@/lib/logger";
 
@@ -17,6 +18,7 @@ const querySchema = z.object({
   lookbackDays: z.coerce.number().int().min(1).max(730).default(90),
   region: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   industry: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  accountId: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).max(50).default([]),
 });
 
 export async function GET(request: NextRequest) {
@@ -56,6 +58,7 @@ export async function GET(request: NextRequest) {
         lookbackDays: request.nextUrl.searchParams.get("lookbackDays") ?? "90",
         region: request.nextUrl.searchParams.getAll("region"),
         industry: request.nextUrl.searchParams.getAll("industry"),
+        accountId: request.nextUrl.searchParams.getAll("accountId"),
       });
       if (!parsed.success) {
         return NextResponse.json({ error: "Invalid filters.", issues: parsed.error.issues }, { status: 400 });
@@ -71,16 +74,37 @@ export async function GET(request: NextRequest) {
       const prepared = await prepareContactSearch(client, filters);
       fields = prepared.fields;
       warnings = prepared.warnings;
-      const firstPage = await client.query<ContactSearchRecord>(prepared.soql);
-      const accountCountResult = await client.queryAggregate<{ accountCount: number }>(prepared.accountCountSoql);
-      totalAccounts = Number(accountCountResult.records[0]?.accountCount ?? 0);
+
+      let contactSoql = prepared.soql;
+      if (parsed.data.accountId.length) {
+        const selectedAccountIds = [...new Set(parsed.data.accountId)];
+        // Re-check every selected Account under the current user's Salesforce
+        // permissions before accepting it as a campaign audience scope.
+        const accessibleAccounts = await client.query<SfRecord>(
+          `SELECT Id FROM Account WHERE Id IN ${soqlIn(selectedAccountIds)}`,
+        );
+        const accessibleIds = new Set(accessibleAccounts.records.map((account) => account.Id));
+        if (accessibleIds.size !== selectedAccountIds.length) {
+          return NextResponse.json({ error: "One or more selected Accounts are unavailable to your Salesforce user. Return to Account selection and refresh the list." }, { status: 403 });
+        }
+        contactSoql = prepared.soql.replace(
+          "FROM Contact",
+          `FROM Contact WHERE ${prepared.fields.account} IN ${soqlIn(selectedAccountIds)}`,
+        );
+        totalAccounts = selectedAccountIds.length;
+      } else {
+        const accountCountResult = await client.queryAggregate<{ accountCount: number }>(prepared.accountCountSoql);
+        totalAccounts = Number(accountCountResult.records[0]?.accountCount ?? 0);
+      }
+
+      const firstPage = await client.query<ContactSearchRecord>(contactSoql);
 
       // Metrics run over a separate Salesforce query locator and never depend on
       // which contact pages the user has loaded into the table.
       metricsJobId = startAudienceMetricsJob({
         userId: auth.user.id,
         client,
-        contactSoql: prepared.soql,
+        contactSoql,
         lookbackDays,
         totalContacts: firstPage.totalSize,
       });
