@@ -4,7 +4,7 @@ import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { refreshSalesforceToken } from "@/lib/auth/salesforce-oauth";
 
 export type SfRecord = Record<string, unknown> & { Id: string };
-export type SalesforceSalesforceQueryResponse<T> = { records: T[]; totalSize: number; done: boolean; nextRecordsUrl?: string };
+export type SalesforceQueryResponse<T> = { records: T[]; totalSize: number; done: boolean; nextRecordsUrl?: string };
 
 export class SalesforceClient {
   private accessToken: string;
