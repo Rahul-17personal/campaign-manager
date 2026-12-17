@@ -4,12 +4,14 @@ import { apiUser } from "@/lib/auth/api-user";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 import { evaluateContactEligibility } from "@/lib/campaigns/contact-eligibility";
+import { calculateEngagement } from "@/lib/salesforce/engagement";
 
 export const runtime = "nodejs";
 
 const requestSchema = z.object({
   channel: z.enum(["email", "call"]),
   contactIds: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).min(1).max(1000),
+  lookbackDays: z.number().int().min(1).max(730).default(90),
 }).superRefine((value, context) => {
   if (new Set(value.contactIds).size !== value.contactIds.length) {
     context.addIssue({ code: "custom", message: "Duplicate Contact IDs are not allowed.", path: ["contactIds"] });
@@ -32,7 +34,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid eligibility request.", issues: parsed.error.issues }, { status: 400 });
   }
 
-  const { channel, contactIds } = parsed.data;
+  const { channel, contactIds, lookbackDays } = parsed.data;
   const fields = sfFields.contact;
   const emailField = fields.email;
   const phoneField = fields.phone;
@@ -93,6 +95,12 @@ export async function POST(request: NextRequest) {
       for (const record of query.records) selectedRecords.set(record.Id, record);
     }
 
+    // Use the same activity definition and lookback window as the audience
+    // engagement metrics: logged Email, Call, or other Task activity, plus
+    // enhanced EmailMessage records linked to the selected Contacts.
+    // If the activity query fails, the entire eligibility check fails closed.
+    const engagementByContact = await calculateEngagement(client, contactIds, lookbackDays);
+
     const eligibleIds: string[] = [];
     const excluded: Array<{ id: string; reasons: string[] }> = [];
     for (const id of contactIds) {
@@ -107,6 +115,12 @@ export async function POST(request: NextRequest) {
         phone: typeof record[phoneField] === "string" ? String(record[phoneField]) : "",
         hasOptedOutOfEmail: typeof record[optOutField] === "boolean" ? Boolean(record[optOutField]) : undefined,
         doNotCall: typeof record[doNotCallField] === "boolean" ? Boolean(record[doNotCallField]) : undefined,
+        engaged: Boolean(engagementByContact[id] && (
+          engagementByContact[id].emailEngaged
+          || engagementByContact[id].callEngaged
+          || engagementByContact[id].taskEngaged
+        )),
+        engagementWindowDays: lookbackDays,
       });
       if (evaluation.eligible) eligibleIds.push(id);
       else excluded.push({ id, reasons: evaluation.reasons });
