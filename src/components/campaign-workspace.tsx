@@ -79,6 +79,42 @@ type SearchResponse = {
   summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
 };
 
+type EligibilityResponse = {
+  channel: "email" | "call";
+  selectedCount: number;
+  verificationAvailable: boolean;
+  eligibleIds: string[];
+  excluded: Array<{ id: string; reasons: string[] }>;
+  message?: string;
+};
+
+function mergeContactPages(previous: SearchResponse, next: SearchResponse): SearchResponse {
+  const contactsById = new Map<string, Contact>();
+  for (const contact of [...previous.contacts, ...next.contacts]) contactsById.set(contact.id, contact);
+
+  const accountsById = new Map<string, Account>();
+  for (const account of [...previous.accounts, ...next.accounts]) {
+    const existing = accountsById.get(account.id);
+    if (!existing) {
+      accountsById.set(account.id, { ...account, contacts: [...account.contacts] });
+      continue;
+    }
+    const accountContacts = new Map<string, Contact>();
+    for (const contact of [...existing.contacts, ...account.contacts]) accountContacts.set(contact.id, contact);
+    existing.contacts = [...accountContacts.values()];
+  }
+
+  const contacts = [...contactsById.values()];
+  return {
+    ...previous,
+    accounts: [...accountsById.values()],
+    contacts,
+    loadedCount: contacts.length,
+    nextCursor: next.nextCursor,
+    warnings: [...new Set([...(previous.warnings ?? []), ...(next.warnings ?? [])])],
+  };
+}
+
 const initialFilters: Filters = { team: "", campaignType: "", regions: [], industries: [], industryGroups: [], lookbackDays: 90 };
 const regions = ["United States", "Canada", "United Kingdom", "Germany", "France", "Netherlands", "India", "Australia", "Singapore"];
 
@@ -102,6 +138,12 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
+  const [autoSelecting, setAutoSelecting] = useState(false);
+  const [checkingChannel, setCheckingChannel] = useState<"email" | "call" | null>(null);
+  const [emailEligibility, setEmailEligibility] = useState<EligibilityResponse | null>(null);
+  const [callEligibility, setCallEligibility] = useState<EligibilityResponse | null>(null);
+  const selectionTouchedRef = useRef(false);
+  const autoSelectionRunRef = useRef(0);
 
   const visibleContacts = useMemo(() => {
     let items = result?.contacts ?? [];
@@ -387,11 +429,17 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       const response = await fetch("/api/accounts?" + params.toString());
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load Contacts for selected Accounts.");
-      setResult(data as SearchResponse);
+      const initialResult = data as SearchResponse;
+      selectionTouchedRef.current = false;
+      setEmailEligibility(null);
+      setCallEligibility(null);
+      setResult(initialResult);
       setStage("contacts");
       setTab("all");
       setSearch("");
-      setNotice(`Loaded Contacts for ${selectedAccountIds.length} selected Accounts.`);
+      setSelected(initialResult.contacts.filter((contact) => !contact.engaged).slice(0, 10).map((contact) => contact.id));
+      setNotice("Loaded Contacts. Automatically selecting the first 10 non-engaged Contacts in Salesforce name order.");
+      void completeAutomaticSelection(initialResult);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not open selected Accounts.");
     } finally {
@@ -399,7 +447,52 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     }
   }
 
+  async function completeAutomaticSelection(initialResult: SearchResponse) {
+    const runId = ++autoSelectionRunRef.current;
+    let workingResult = initialResult;
+    let defaultIds = workingResult.contacts.filter((contact) => !contact.engaged).slice(0, 10).map((contact) => contact.id);
+
+    if (defaultIds.length >= 10 || !workingResult.nextCursor) {
+      setSelected(defaultIds);
+      setAutoSelecting(false);
+      setNotice(`Automatically selected ${defaultIds.length} non-engaged Contacts.`);
+      return;
+    }
+
+    setAutoSelecting(true);
+    setNotice("Finding the first 10 non-engaged Contacts across the full matching audience...");
+    try {
+      while (defaultIds.length < 10 && workingResult.nextCursor && !selectionTouchedRef.current) {
+        const params = new URLSearchParams({
+          cursor: workingResult.nextCursor,
+          lookbackDays: String(filters.lookbackDays),
+        });
+        const response = await fetch("/api/accounts?" + params.toString(), { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not scan the next Contact page for default selection.");
+        if (runId !== autoSelectionRunRef.current) return;
+
+        workingResult = mergeContactPages(workingResult, data as SearchResponse);
+        defaultIds = workingResult.contacts.filter((contact) => !contact.engaged).slice(0, 10).map((contact) => contact.id);
+        setResult((previous) => previous ? mergeContactPages(previous, data as SearchResponse) : workingResult);
+        if (!selectionTouchedRef.current) setSelected(defaultIds);
+      }
+
+      if (!selectionTouchedRef.current && runId === autoSelectionRunRef.current) {
+        setNotice(`Automatically selected ${defaultIds.length} non-engaged Contacts${defaultIds.length < 10 ? " (all available non-engaged Contacts)" : ""}.`);
+      }
+    } catch (e) {
+      if (runId === autoSelectionRunRef.current) {
+        setError(e instanceof Error ? e.message : "Automatic Contact selection could not be completed.");
+      }
+    } finally {
+      if (runId === autoSelectionRunRef.current) setAutoSelecting(false);
+    }
+  }
+
   function backToAccounts() {
+    autoSelectionRunRef.current += 1;
+    setAutoSelecting(false);
     setResult(null);
     setSelected([]);
     setStage("accounts");
@@ -470,8 +563,39 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     }
   }
   function toggleContact(id: string) {
+    selectionTouchedRef.current = true;
+    setEmailEligibility(null);
+    setCallEligibility(null);
     setSelected((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
   }
+
+  async function checkChannelEligibility(channel: "email" | "call") {
+    if (!selected.length || checkingChannel) return;
+    setCheckingChannel(channel);
+    setError("");
+    if (channel === "email") setEmailEligibility(null);
+    else setCallEligibility(null);
+    try {
+      const response = await fetch("/api/campaigns/eligibility", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ channel, contactIds: selected }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not revalidate Contact eligibility.");
+      if (channel === "email") setEmailEligibility(data as EligibilityResponse);
+      else setCallEligibility(data as EligibilityResponse);
+      setNotice(channel === "email"
+        ? `Email eligibility checked: ${data.eligibleIds.length} eligible, ${data.excluded.length} excluded.`
+        : `Calling eligibility checked: ${data.eligibleIds.length} eligible, ${data.excluded.length} excluded.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Eligibility validation failed.");
+    } finally {
+      setCheckingChannel(null);
+    }
+  }
+
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/");
@@ -702,11 +826,67 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           {result.metricsStatus === "failed" && (
             <div className="alert error"><X size={16} />Full-audience engagement calculation failed: {result.metricsError || "Unknown error"}. The KPI cards are not showing partial-page counts as final totals. Run Find accounts again after resolving the issue.</div>
           )}
+          <section className="selection-action-panel">
+            <div className="selection-action-heading">
+              <div>
+                <div className="section-kicker"><Users size={14} /> STEP 03 · CONTACT SELECTION</div>
+                <h2>{selected.length.toLocaleString()} Contacts selected</h2>
+                <p>{autoSelecting
+                  ? "Searching subsequent Salesforce pages for the first 10 non-engaged Contacts..."
+                  : "Default: first 10 non-engaged Contacts in Salesforce name order. You can change the selection manually below."}</p>
+              </div>
+              <div className="selection-action-buttons">
+                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null}>
+                  <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
+                </button>
+                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null}>
+                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
+                </button>
+              </div>
+            </div>
+            <div className="selection-summary-grid">
+              <div className="selection-summary-item">
+                <small>Selected</small>
+                <strong>{selected.length.toLocaleString()}</strong>
+                <span>Manual selection is enabled</span>
+              </div>
+              <div className="selection-summary-item">
+                <small>Email eligible</small>
+                <strong>{emailEligibility ? emailEligibility.eligibleIds.length.toLocaleString() : "—"}</strong>
+                <span>{emailEligibility ? `Excluded: ${emailEligibility.excluded.length}` : "Run email eligibility check"}</span>
+              </div>
+              <div className="selection-summary-item">
+                <small>Calling eligible</small>
+                <strong>{callEligibility ? callEligibility.eligibleIds.length.toLocaleString() : "—"}</strong>
+                <span>{callEligibility ? `Excluded: ${callEligibility.excluded.length}` : "Run calling eligibility check"}</span>
+              </div>
+            </div>
+            {emailEligibility && (
+              <div className={emailEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
+                {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
+                {emailEligibility.excluded.slice(0, 5).map((item) => (
+                  <span key={item.id}>{item.id.slice(-5)}: {item.reasons.join(" ")}</span>
+                ))}
+                {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
+              </div>
+            )}
+            {callEligibility && (
+              <div className={callEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                <strong>Calling check: {callEligibility.eligibleIds.length} eligible · {callEligibility.excluded.length} excluded</strong>
+                {!callEligibility.verificationAvailable && <span>{callEligibility.message || "Calling eligibility could not be verified."}</span>}
+                {callEligibility.excluded.slice(0, 5).map((item) => (
+                  <span key={item.id}>{item.id.slice(-5)}: {item.reasons.join(" ")}</span>
+                ))}
+                {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
+              </div>
+            )}
+          </section>
           <section className="results-card">
             <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools"><button className="text-button" type="button" onClick={backToAccounts}>← Change Accounts</button><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button></div></div>
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
             <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
-            <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id)))} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
+            <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => { selectionTouchedRef.current = true; setEmailEligibility(null); setCallEligibility(null); setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id))); }} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
               {visibleContacts.map((contact) => {
                 const account = result.accounts.find((a) => a.id === contact.accountId);
                 return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.phone || "—"}</span>{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
@@ -716,9 +896,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <div className="table-footer">
               <span>{visibleContacts.length} contacts shown · {selected.length} selected</span>
               <span>Salesforce records remain permission-scoped to your login.</span>
-              {result.nextCursor && <button className="load-more-button" type="button" onClick={loadMore} disabled={loadingMore}>
-                {loadingMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
-                {loadingMore ? "Loading..." : `Load 100 more · ${Math.max(0, result.totalSize - result.contacts.length).toLocaleString()} remaining`}
+              {result.nextCursor && <button className="load-more-button" type="button" onClick={loadMore} disabled={loadingMore || autoSelecting}>
+                {loadingMore || autoSelecting ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                {autoSelecting ? "Finding default contacts..." : loadingMore ? "Loading..." : `Load 100 more · ${Math.max(0, result.totalSize - result.contacts.length).toLocaleString()} remaining`}
               </button>}
             </div>
           </section>
