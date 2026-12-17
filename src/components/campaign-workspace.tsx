@@ -1,6 +1,6 @@
  "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
@@ -26,6 +26,7 @@ const regions = ["United States", "Canada", "United Kingdom", "Germany", "France
 export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [openFilter, setOpenFilter] = useState<string | null>(null);
   const [prompt, setPrompt] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -121,24 +122,33 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           </div>
           <div className="multi-grid">
             <MultiSelectDropdown
+              id="regions"
               label="Target regions"
               options={regions}
               selected={filters.regions}
               placeholder="All regions"
+              open={openFilter === "regions"}
+              onOpenChange={(open) => setOpenFilter(open ? "regions" : null)}
               onToggle={(value) => toggleValue("regions", value)}
             />
             <MultiSelectDropdown
+              id="industry-groups"
               label="Industry groups"
               options={INDUSTRY_GROUPS}
               selected={filters.industryGroups}
               placeholder="All industry groups"
+              open={openFilter === "industry-groups"}
+              onOpenChange={(open) => setOpenFilter(open ? "industry-groups" : null)}
               onToggle={(value) => toggleValue("industryGroups", value)}
             />
             <MultiSelectDropdown
+              id="industries"
               label="Individual industries"
               options={SALESFORCE_INDUSTRIES}
               selected={filters.industries}
               placeholder="All industries"
+              open={openFilter === "industries"}
+              onOpenChange={(open) => setOpenFilter(open ? "industries" : null)}
               onToggle={(value) => toggleValue("industries", value)}
             />
           </div>
@@ -188,15 +198,42 @@ function Engagement({ contact }: { contact: Contact }) {
 }
 
 type MultiSelectDropdownProps = {
+  id: string;
   label: string;
   options: readonly string[];
   selected: string[];
   placeholder: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onToggle: (value: string) => void;
 };
 
-function MultiSelectDropdown({ label, options, selected, placeholder, onToggle }: MultiSelectDropdownProps) {
+function MultiSelectDropdown({
+  id, label, options, selected, placeholder, open, onOpenChange, onToggle,
+}: MultiSelectDropdownProps) {
   const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        onOpenChange(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onOpenChange(false);
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open, onOpenChange]);
+
   const filteredOptions = options.filter((option) =>
     option.toLowerCase().includes(query.trim().toLowerCase())
   );
@@ -210,44 +247,51 @@ function MultiSelectDropdown({ label, options, selected, placeholder, onToggle }
   return (
     <div className="multi-field">
       <span>{label}</span>
-      <details className="multi-select-dropdown">
-        <summary>
+      <div ref={rootRef} className={open ? "multi-select-dropdown open" : "multi-select-dropdown"}>
+        <button
+          className="multi-select-trigger"
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${id}-menu`}
+          onClick={() => onOpenChange(!open)}
+        >
           <span className={selected.length ? "dropdown-summary selected" : "dropdown-summary"}>{summary}</span>
           <ChevronDown size={15} />
-        </summary>
-        <div className="multi-select-menu">
-          <input
-            className="multi-select-search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onClick={(event) => event.stopPropagation()}
-            placeholder={`Search ${label.toLowerCase()}...`}
-          />
-          <div className="multi-select-options">
-            {filteredOptions.map((option) => (
-              <label className="multi-select-option" key={option}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(option)}
-                  onChange={() => onToggle(option)}
-                />
-                <span>{option}</span>
-              </label>
-            ))}
-            {!filteredOptions.length && <div className="dropdown-empty">No matches found</div>}
+        </button>
+        {open && (
+          <div className="multi-select-menu" id={`${id}-menu`}>
+            <input
+              className="multi-select-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={`Search ${label.toLowerCase()}...`}
+            />
+            <div className="multi-select-options">
+              {filteredOptions.map((option) => (
+                <label className="multi-select-option" key={option}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(option)}
+                    onChange={() => onToggle(option)}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+              {!filteredOptions.length && <div className="dropdown-empty">No matches found</div>}
+            </div>
+            {selected.length > 0 && (
+              <button
+                className="dropdown-clear"
+                type="button"
+                onClick={() => selected.forEach(onToggle)}
+              >
+                Clear selection
+              </button>
+            )}
           </div>
-          {selected.length > 0 && (
-            <button
-              className="dropdown-clear"
-              type="button"
-              onClick={() => selected.forEach(onToggle)}
-            >
-              Clear selection
-            </button>
-          )}
-        </div>
-      </details>
+        )}
+      </div>
       <small className="dropdown-hint">
         {selected.length === 0 ? "No filter applied" : selected.length === 1 ? "1 selected" : `${selected.length} selected`}
       </small>
