@@ -1,4 +1,5 @@
 import { evaluateContactEligibility } from "@/lib/campaigns/contact-eligibility";
+import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
