@@ -86,7 +86,7 @@ type EligibilityResponse = {
   selectedCount: number;
   verificationAvailable: boolean;
   eligibleIds: string[];
-  excluded: Array<{ id: string; reasons: string[] }>;
+  excluded: Array<{ id: string; name: string; reasons: string[] }>;
   message?: string;
 };
 
@@ -655,11 +655,19 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not revalidate Contact eligibility.");
-      if (channel === "email") setEmailEligibility(data as EligibilityResponse);
-      else setCallEligibility(data as EligibilityResponse);
-      setNotice(channel === "email"
-        ? `Email eligibility checked: ${data.eligibleIds.length} eligible, ${data.excluded.length} excluded.`
-        : `Calling eligibility checked: ${data.eligibleIds.length} eligible, ${data.excluded.length} excluded.`);
+      const eligibility = data as EligibilityResponse;
+      const eligibleIds = new Set(eligibility.eligibleIds);
+      // Excluded Contacts are immediately unchecked in the controlled Contact table.
+      setSelected((previous) => previous.filter((id) => eligibleIds.has(id)));
+      if (channel === "email") {
+        setEmailEligibility(eligibility);
+        if (eligibility.excluded.length) setCallEligibility(null);
+      } else {
+        setCallEligibility(eligibility);
+        if (eligibility.excluded.length) setEmailEligibility(null);
+      }
+      const channelLabel = channel === "email" ? "Email" : "Calling";
+      setNotice(`${channelLabel} eligibility checked: ${eligibility.eligibleIds.length} eligible, ${eligibility.excluded.length} excluded. Excluded Contacts have been unchecked.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Eligibility validation failed.");
     } finally {
@@ -978,7 +986,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
                 {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
                 {emailEligibility.excluded.slice(0, 5).map((item) => (
-                  <span key={item.id}>{item.id.slice(-5)}: {item.reasons.join(" ")}</span>
+                  <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
                 ))}
                 {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
               </div>
