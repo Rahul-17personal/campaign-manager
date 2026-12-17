@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createSession } from "@/lib/auth/session";
 import { exchangeSalesforceCode } from "@/lib/auth/salesforce-oauth";
 import { encryptSecret } from "@/lib/security/crypto";
-import { prisma } from "@/lib/prisma";
+import { saveSalesforceUser } from "@/lib/auth/user-store";
 import { env } from "@/lib/env";
 import { log } from "@/lib/logger";
 
@@ -41,35 +41,29 @@ export async function GET(request: NextRequest) {
       throw new Error("Salesforce did not return the expected identity and token fields.");
     }
 
-    // Salesforce user identity endpoint supplies org ID and user ID; the opaque user ID
-    // stays the canonical owner key in app data and is never client-controlled.
-    const user = await prisma.user.upsert({
-      where: { salesforceUserId: identity.user_id },
-      create: {
-        salesforceUserId: identity.user_id,
-        salesforceOrgId: identity.organization_id,
-        salesforceUsername: identity.username ?? identity.email,
-        salesforceInstanceUrl: token.instance_url,
-        salesforceAccessToken: encryptSecret(token.access_token),
-        salesforceRefreshToken: token.refresh_token ? encryptSecret(token.refresh_token) : null,
-        salesforceTokenExpiry: null,
-        salesforceScopes: env.SALESFORCE_SCOPES.split(" "),
-        timezone: env.APP_TIMEZONE,
-      },
-      update: {
-        salesforceOrgId: identity.organization_id,
-        salesforceUsername: identity.username ?? identity.email,
-        salesforceInstanceUrl: token.instance_url,
-        salesforceAccessToken: encryptSecret(token.access_token),
-        ...(token.refresh_token ? { salesforceRefreshToken: encryptSecret(token.refresh_token) } : {}),
-        salesforceTokenExpiry: null,
-      },
+    const user = await saveSalesforceUser({
+      salesforceUserId: identity.user_id,
+      salesforceOrgId: identity.organization_id ?? null,
+      salesforceUsername: identity.username ?? identity.email ?? null,
+      salesforceInstanceUrl: token.instance_url,
+      salesforceAccessToken: encryptSecret(token.access_token),
+      salesforceRefreshToken: token.refresh_token ? encryptSecret(token.refresh_token) : null,
+      salesforceTokenExpiry: null,
+      salesforceScopes: env.SALESFORCE_SCOPES.split(" ").filter(Boolean),
+      timezone: env.APP_TIMEZONE,
     });
+
     await createSession(user.id);
-    log("info", "Salesforce user authenticated", { salesforceUserId: identity.user_id });
+    log("info", "Salesforce user authenticated", {
+      salesforceUserId: identity.user_id,
+      storageMode: env.LOCAL_AUTH_MODE,
+    });
     return NextResponse.redirect(new URL("/dashboard", env.APP_URL));
   } catch (error) {
-    log("error", "Salesforce OAuth callback failed", { error: error instanceof Error ? error.message : "unknown" });
+    log("error", "Salesforce OAuth callback failed", {
+      error: error instanceof Error ? error.message : "unknown",
+      storageMode: env.LOCAL_AUTH_MODE,
+    });
     return NextResponse.redirect(new URL("/?authError=salesforce_login_failed", env.APP_URL));
   }
 }
