@@ -517,3 +517,78 @@
   .saved-campaign-actions{width:100%;justify-items:start}
   .saved-campaigns-card{padding:15px}
 }
+
+/* Salesforce Campaign details: fields shown in the native Campaign record layout. */
+.campaign-details-grid{
+  display:grid;
+  grid-template-columns:minmax(220px,1.45fr) repeat(3,minmax(150px,1fr));
+  align-items:end;
+  gap:13px 15px;
+  margin-top:16px;
+}
+.campaign-details-grid .field{margin:0;min-width:0}
+.campaign-details-grid .field>span,
+.campaign-owner-field>span{
+  display:block;margin-bottom:6px;
+  color:#65748a;font-size:10px;font-weight:750;
+}
+.campaign-details-grid .field input,
+.campaign-details-grid .field select,
+.campaign-details-grid .field textarea{
+  width:100%;min-width:0;box-sizing:border-box;
+}
+.campaign-details-grid .field input,
+.campaign-details-grid .field select{height:38px}
+.campaign-details-grid .field small{
+  display:block;margin-top:5px;color:#8591a4;font-size:9px;line-height:1.45
+}
+.campaign-details-grid .campaign-name-field{grid-column:span 2}
+.campaign-details-grid .campaign-description-field{grid-column:1/-1}
+.campaign-active-field{
+  min-height:60px;display:flex;align-items:center;gap:10px;
+  padding:9px 12px;border:1px solid #e1e7f0;border-radius:8px;background:#fff;
+}
+.campaign-active-field>input{width:16px;height:16px;accent-color:#315eea}
+.campaign-active-field>span{display:grid;gap:3px}
+.campaign-active-field strong{font-size:10px;color:#34445a}
+.campaign-active-field small{font-size:9px;color:#8a96a8}
+.campaign-owner-field{
+  min-height:60px;display:flex;flex-direction:column;justify-content:center;
+  padding:8px 12px;border:1px solid #e1e7f0;border-radius:8px;background:#f8faff;
+}
+.campaign-owner-field>span{margin:0 0 4px}
+.campaign-owner-field strong{color:#293d61;font-size:11px}
+.campaign-owner-field small{margin-top:3px;color:#8793a5;font-size:9px}
+.campaign-planning-section{
+  margin-top:15px;padding:13px 14px;
+  border:1px solid #e2e9f3;border-radius:9px;background:#fff;
+}
+.campaign-planning-heading{
+  display:flex;align-items:baseline;gap:9px;margin-bottom:11px
+}
+.campaign-planning-heading strong{font:800 11px Manrope;color:#34445a}
+.campaign-planning-heading span{font-size:9px;color:#8a96a8}
+.campaign-planning-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px
+}
+.campaign-planning-grid .field{margin:0;min-width:0}
+.campaign-planning-grid .field>span{display:block;margin-bottom:6px;color:#65748a;font-size:9px;font-weight:700}
+.campaign-planning-grid .field input{height:36px;min-width:0;width:100%;box-sizing:border-box}
+.campaign-save-actions{
+  display:flex;justify-content:flex-end;align-items:center;margin-top:14px
+}
+.campaign-metadata-error{
+  margin-top:10px;padding:9px 11px;border:1px solid #f1d2ce;border-radius:8px;
+  background:#fff5f3;color:#a34b40;font-size:10px
+}
+@media(max-width:1050px){
+  .campaign-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .campaign-details-grid .campaign-name-field{grid-column:1/-1}
+  .campaign-planning-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  .campaign-details-grid,.campaign-planning-grid{grid-template-columns:minmax(0,1fr)}
+  .campaign-details-grid .campaign-name-field,.campaign-details-grid .campaign-description-field{grid-column:auto}
+  .campaign-planning-heading{align-items:flex-start;flex-direction:column;gap:3px}
+  .campaign-save-actions .campaign-save-button{width:100%}
+}
