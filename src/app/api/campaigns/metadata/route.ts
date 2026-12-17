@@ -105,6 +105,7 @@ export async function GET(request: Request) {
       campaignOwners,
       campaignMemberRecordTypes,
       campaignOwner: auth.user.salesforceUsername ?? auth.user.salesforceUserId,
+      campaignOwnerId: auth.user.salesforceUserId,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to read Salesforce Campaign metadata.";
