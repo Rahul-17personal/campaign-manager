@@ -109,6 +109,7 @@ type CampaignMetadata = {
     picklistValues: Array<{ label: string; value: string }>;
   }>;
   parentCampaigns: Array<{ id: string; name: string }>;
+  campaignMemberRecordTypes: Array<{ id: string; name: string }>;
 };
 type CampaignDetailsState = {
   type: string;
@@ -118,6 +119,7 @@ type CampaignDetailsState = {
   endDate: string;
   description: string;
   parentId: string;
+  campaignMemberRecordTypeId: string;
   currencyIsoCode: string;
   budgetedCost: string;
   actualCost: string;
@@ -132,6 +134,7 @@ const initialCampaignDetails: CampaignDetailsState = {
   endDate: "",
   description: "",
   parentId: "",
+  campaignMemberRecordTypeId: "",
   currencyIsoCode: "",
   budgetedCost: "",
   actualCost: "",
@@ -826,6 +829,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             endDate: campaignDetails.endDate || undefined,
             description: campaignDetails.description || undefined,
             parentId: campaignDetails.parentId || undefined,
+            campaignMemberRecordTypeId: campaignDetails.campaignMemberRecordTypeId || undefined,
             currencyIsoCode: campaignDetails.currencyIsoCode || undefined,
             budgetedCost: campaignDetails.budgetedCost.trim() === "" ? undefined : Number(campaignDetails.budgetedCost),
             actualCost: campaignDetails.actualCost.trim() === "" ? undefined : Number(campaignDetails.actualCost),
@@ -1288,6 +1292,15 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                     <select value={campaignDetails.parentId} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, parentId: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
                       <option value="">No parent campaign</option>
                       {campaignMetadata.parentCampaigns.map((parent) => <option key={parent.id} value={parent.id}>{parent.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                {campaignMetadata?.fields.CampaignMemberRecordTypeId?.available && campaignMetadata.campaignMemberRecordTypes.length > 0 && (
+                  <label className="field">
+                    <span>Campaign Member Type</span>
+                    <select value={campaignDetails.campaignMemberRecordTypeId} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, campaignMemberRecordTypeId: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
+                      <option value="">Use default Campaign Member Type</option>
+                      {campaignMetadata.campaignMemberRecordTypes.map((recordType) => <option key={recordType.id} value={recordType.id}>{recordType.name}</option>)}
                     </select>
                   </label>
                 )}
