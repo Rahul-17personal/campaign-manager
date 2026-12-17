@@ -14,7 +14,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
+      # The runner's bundled npm 10.9.9 currently fails during dependency-tree
+      # resolution for this repository. Upgrade npm before resolving dependencies.
+      - run: npm install --global npm@latest
+      - run: npm --version
+      - run: npm cache clean --force
+      - run: npm install --no-audit --no-fund
       - run: npx prisma validate
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/campaign_manager?schema=public
