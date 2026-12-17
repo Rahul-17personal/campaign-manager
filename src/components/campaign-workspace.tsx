@@ -124,10 +124,6 @@ const initialFilters: Filters = {
   industries: [], industryGroups: [], lookbackDays: 90,
 };
 
-function splitFilterValues(value: string) {
-  return [...new Set(value.split(/[,;\\n]/).map((item) => item.trim()).filter(Boolean))];
-}
-
 export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(initialFilters);
@@ -234,7 +230,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         }
       } catch (error) {
         if (!cancelled) {
-          setCountryOptionsError(error instanceof Error ? error.message : "Could not load countries from Salesforce.");
+          setCountryOptionsError(error instanceof Error ? error.message : "Could not load Account filter options from Salesforce.");
         }
       } finally {
         if (!cancelled) setCountryOptionsLoading(false);
