@@ -46,8 +46,7 @@ export async function calculateEngagement(client: SalesforceClient, contactIds: 
        WHERE RelationId IN ${ids}
          AND EmailMessageId IN (
            SELECT Id FROM EmailMessage
-           WHERE MessageDate >= ${since}
-              OR (MessageDate = NULL AND CreatedDate >= ${since})
+           WHERE CreatedDate >= ${since}
          )
        LIMIT 10000`, 10000),
   ]);
