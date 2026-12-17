@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, ArrowUpDown, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
+import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/validate-email-selection";
 
 type Filters = { team: string; campaignType: string; countries: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
 type Contact = {
@@ -89,6 +90,23 @@ type EligibilityResponse = {
   excluded: Array<{ id: string; name: string; reasons: string[] }>;
   message?: string;
 };
+type SavedCampaignInfo = {
+  id: string;
+  name: string;
+  status: string;
+  salesforceSyncStatus: "PENDING" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED" | "FAILED";
+  salesforceCampaignId?: string | null;
+  contactCount: number;
+};
+type CampaignSyncResult = {
+  salesforceCampaignId: string;
+  syncStatus: "COMPLETED" | "PARTIAL" | "FAILED";
+  syncedCount: number;
+  failedCount: number;
+  alreadyPresentCount: number;
+  message: string;
+};
+
 
 function mergeContactPages(previous: SearchResponse, next: SearchResponse): SearchResponse {
   const contactsById = new Map<string, Contact>();
@@ -152,6 +170,11 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [checkingChannel, setCheckingChannel] = useState<"email" | "call" | null>(null);
   const [emailEligibility, setEmailEligibility] = useState<EligibilityResponse | null>(null);
   const [callEligibility, setCallEligibility] = useState<EligibilityResponse | null>(null);
+  const [campaignName, setCampaignName] = useState("");
+  const [savingCampaign, setSavingCampaign] = useState(false);
+  const [savedCampaign, setSavedCampaign] = useState<SavedCampaignInfo | null>(null);
+  const [syncingCampaign, setSyncingCampaign] = useState(false);
+  const [campaignSyncResult, setCampaignSyncResult] = useState<CampaignSyncResult | null>(null);
   const selectionTouchedRef = useRef(false);
   const autoSelectionRunRef = useRef(0);
 
@@ -637,7 +660,14 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     }
   }
   function toggleContact(id: string) {
+    const removing = selected.includes(id);
+    if (!removing && selected.length >= MAX_CAMPAIGN_CONTACTS) {
+      setNotice(`A personalized email batch is limited to ${MAX_CAMPAIGN_CONTACTS} Contacts. Remove one Contact before adding another.`);
+      return;
+    }
     selectionTouchedRef.current = true;
+    setSavedCampaign(null);
+    setCampaignSyncResult(null);
     setEmailEligibility(null);
     setCallEligibility(null);
     setSelected((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
