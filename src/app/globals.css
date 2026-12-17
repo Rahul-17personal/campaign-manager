@@ -151,3 +151,25 @@
   .account-filter-heading{align-items:flex-start}
   .account-range-filter{grid-template-columns:minmax(0,1fr) minmax(65px,.7fr) minmax(65px,.7fr)}
 }
+
+
+/* Phase 2A contact selection and channel eligibility */
+.selection-action-panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:20px 22px;margin:0 0 16px;box-shadow:var(--shadow)}
+.selection-action-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.selection-action-heading h2{font:800 17px Manrope;margin:7px 0 5px;letter-spacing:-.35px}
+.selection-action-heading p{font-size:11px;color:var(--muted);margin:0;line-height:1.6}
+.selection-action-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.selection-check-button{border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px 12px;display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:#34415a;white-space:nowrap}
+.selection-check-button:hover:not(:disabled){border-color:#b8c8fb;background:#f8faff}
+.selection-check-button.email-check{color:#315eea}
+.selection-check-button.call-check{color:#43536d}
+.selection-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:17px}
+.selection-summary-item{background:#f7f9fc;border:1px solid #edf0f5;border-radius:9px;padding:12px 14px;display:grid;gap:5px;min-width:0}
+.selection-summary-item small{font-size:10px;color:#8490a3}
+.selection-summary-item strong{font:800 21px Manrope;color:#1b2434}
+.selection-summary-item span{font-size:10px;color:#909bad}
+.eligibility-result{display:grid;gap:5px;margin-top:12px;padding:11px 13px;border:1px solid #d9eee5;background:#f3fbf7;border-radius:8px;color:#23694e;font-size:10px;line-height:1.5}
+.eligibility-result strong{font-size:11px}
+.eligibility-result.blocked{border-color:#f0ddb4;background:#fff9ed;color:#896019}
+@media(max-width:900px){.selection-action-heading{align-items:flex-start;flex-direction:column}.selection-action-buttons{width:100%}.selection-check-button{flex:1;justify-content:center}}
+@media(max-width:600px){.selection-summary-grid{grid-template-columns:1fr}.selection-action-panel{padding:16px}}
