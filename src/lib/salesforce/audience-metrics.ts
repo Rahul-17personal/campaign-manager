@@ -7,6 +7,12 @@ type ContactRow = SfRecord & { AccountId?: string | null };
 type TaskAggregateRow = Record<string, unknown> & { WhoId?: string; activityCount?: number };
 type EmailRelationAggregateRow = Record<string, unknown> & { RelationId?: string; relationCount?: number };
 
+export type AccountAudienceMetric = {
+  totalContacts: number;
+  engagedContacts: number;
+  notEngagedContacts: number;
+};
+
 export type AudienceMetricsSummary = {
   totalContacts: number;
   engaged: number;
@@ -14,6 +20,7 @@ export type AudienceMetricsSummary = {
   emailEngaged: number;
   callEngaged: number;
   taskEngaged: number;
+  byAccount?: Record<string, AccountAudienceMetric>;
 };
 
 export type AudienceMetricsJobSnapshot = {
@@ -100,8 +107,8 @@ async function processContactBatch(
     tasks: Set<string>;
     engaged: Set<string>;
   },
-) {
-  if (!contactIds.length) return;
+): Promise<{ email: string[]; calls: string[]; tasks: string[] }> {
+  if (!contactIds.length) return { email: [], calls: [], tasks: [] };
   const [emailTasks, callTasks, otherTasks, emailMessages] = await Promise.all([
     queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype = 'Email'"),
     queryGroupedTaskContacts(client, contactIds, since, "TaskSubtype = 'Call'"),
@@ -114,6 +121,12 @@ async function processContactBatch(
   for (const id of callTasks) sets.calls.add(id);
   for (const id of otherTasks) sets.tasks.add(id);
   for (const id of [...emailTasks, ...emailMessages, ...callTasks, ...otherTasks]) sets.engaged.add(id);
+
+  return {
+    email: [...new Set([...emailTasks, ...emailMessages])],
+    calls: [...new Set(callTasks)],
+    tasks: [...new Set(otherTasks)],
+  };
 }
 
 function snapshot(job: AudienceMetricsJob): AudienceMetricsJobSnapshot {
@@ -134,6 +147,7 @@ export function startAudienceMetricsJob(args: {
   contactSoql: string;
   lookbackDays: number;
   totalContacts: number;
+  includeAccountBreakdown?: boolean;
 }): string {
   cleanupJobs();
   const jobId = randomUUID();
@@ -158,6 +172,7 @@ export function startAudienceMetricsJob(args: {
         firstPage,
         args.client,
         METRICS_CURSOR_PAGE_SIZE,
+        "metrics",
       );
 
       const since = sinceValues(args.lookbackDays);
@@ -167,18 +182,58 @@ export function startAudienceMetricsJob(args: {
         tasks: new Set<string>(),
         engaged: new Set<string>(),
       };
+      const accountStats = new Map<string, {
+        totalContacts: number;
+        engaged: Set<string>;
+        email: Set<string>;
+        calls: Set<string>;
+        tasks: Set<string>;
+      }>();
 
       let page = cursorPage;
       while (true) {
         const ids = page.records.map((contact) => contact.Id);
-        await processContactBatch(args.client, ids, since, sets);
+        const activity = await processContactBatch(args.client, ids, since, sets);
+        if (args.includeAccountBreakdown) {
+          const accountByContact = new Map<string, string>();
+          for (const contact of page.records) {
+            const accountId = String(contact.AccountId ?? "");
+            if (!accountId) continue;
+            accountByContact.set(contact.Id, accountId);
+            const current = accountStats.get(accountId) ?? {
+              totalContacts: 0,
+              engaged: new Set<string>(),
+              email: new Set<string>(),
+              calls: new Set<string>(),
+              tasks: new Set<string>(),
+            };
+            current.totalContacts += 1;
+            accountStats.set(accountId, current);
+          }
+          for (const id of activity.email) {
+            const accountId = accountByContact.get(id);
+            if (accountId) accountStats.get(accountId)?.email.add(id);
+          }
+          for (const id of activity.calls) {
+            const accountId = accountByContact.get(id);
+            if (accountId) accountStats.get(accountId)?.calls.add(id);
+          }
+          for (const id of activity.tasks) {
+            const accountId = accountByContact.get(id);
+            if (accountId) accountStats.get(accountId)?.tasks.add(id);
+          }
+          for (const id of [...activity.email, ...activity.calls, ...activity.tasks]) {
+            const accountId = accountByContact.get(id);
+            if (accountId) accountStats.get(accountId)?.engaged.add(id);
+          }
+        }
         job.processedContacts += page.records.length;
         job.progressPercent = job.totalContacts === 0
           ? 100
           : Math.min(99, Math.floor((job.processedContacts / job.totalContacts) * 100));
 
         if (!page.nextCursor) break;
-        page = await readContactSearchCursor<ContactRow>(page.nextCursor, args.userId, args.client);
+        page = await readContactSearchCursor<ContactRow>(page.nextCursor, args.userId, args.client, "metrics");
       }
 
       const engaged = Math.min(job.totalContacts, sets.engaged.size);
@@ -189,6 +244,16 @@ export function startAudienceMetricsJob(args: {
         emailEngaged: sets.email.size,
         callEngaged: sets.calls.size,
         taskEngaged: sets.tasks.size,
+        ...(args.includeAccountBreakdown ? {
+          byAccount: Object.fromEntries([...accountStats.entries()].map(([accountId, stats]) => [
+            accountId,
+            {
+              totalContacts: stats.totalContacts,
+              engagedContacts: stats.engaged.size,
+              notEngagedContacts: stats.totalContacts - stats.engaged.size,
+            },
+          ])),
+        } : {}),
       };
       job.processedContacts = job.totalContacts;
       job.progressPercent = 100;
