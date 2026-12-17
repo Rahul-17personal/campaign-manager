@@ -9,3 +9,5 @@ coverage
 *.log
 prisma/*.db
 prisma/*.db-journal
+# Local-only campaign/contact data (contains CRM personal data)
+.local-data/
