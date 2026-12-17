@@ -59,6 +59,18 @@ The defaults are standard Salesforce fields. Configure custom mappings in `.env`
 - A Salesforce Connected App / External Client App configured for OAuth Web Server flow and PKCE.
 - Anthropic API key for natural-language parsing (optional; filters can be edited manually).
 
+## Local preview without PostgreSQL
+
+For a local Salesforce login and discovery test without installing Docker or PostgreSQL, run Next.js in development mode and use the in-memory auth store:
+
+```dotenv
+LOCAL_AUTH_MODE=memory
+```
+
+In development this is also the default when `LOCAL_AUTH_MODE` is omitted. The authenticated Salesforce user and encrypted tokens are held only in the running Node.js process. Restarting the dev server clears the user session, so sign in again. Do not use memory mode in production; the app explicitly rejects it when `NODE_ENV=production`. Campaign creation and other persistent app data still require PostgreSQL.
+
+Required local values for the Salesforce callback are `AUTH_SESSION_SECRET` (at least 32 characters), a 32-byte `TOKEN_ENCRYPTION_KEY` (base64 or raw bytes), Salesforce OAuth client ID, callback URL, and My Domain login URL. `DATABASE_URL` can be left blank while using memory mode.
+
 ## Local setup
 
 1. Install dependencies:
