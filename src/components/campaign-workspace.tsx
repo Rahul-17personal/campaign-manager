@@ -529,7 +529,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
         {stage === "contacts" && result && <>
           <section className="metrics-grid">
-            <Metric label="Accounts represented" value={result.totalAccounts} icon={<Building2 size={17} />} note="Distinct accounts across all matching contacts" />
+            <Metric label="Selected accounts" value={result.totalAccounts} icon={<Building2 size={17} />} note="Accounts included in this audience" />
             <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note="Full Salesforce audience" />
             <Metric label="Engaged contacts" value={result.metricsStatus === "completed" ? result.summary.engaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Activity size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
             <Metric label="Not engaged" value={result.metricsStatus === "completed" ? result.summary.notEngaged : result.metricsStatus === "failed" ? "Unavailable" : "Calculating…"} icon={<Users size={17} />} note={result.metricsStatus === "completed" ? "Across all matching contacts" : result.metricsStatus === "failed" ? "Analytics calculation failed" : "Full-audience calculation"} />
