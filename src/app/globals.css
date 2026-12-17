@@ -173,3 +173,9 @@
 .eligibility-result.blocked{border-color:#f0ddb4;background:#fff9ed;color:#896019}
 @media(max-width:900px){.selection-action-heading{align-items:flex-start;flex-direction:column}.selection-action-buttons{width:100%}.selection-check-button{flex:1;justify-content:center}}
 @media(max-width:600px){.selection-summary-grid{grid-template-columns:1fr}.selection-action-panel{padding:16px}}
+
+/* Account-result multi-select refinements for State, Time Zone and HQ Region */
+.account-filter-grid .multi-field{min-width:0;gap:5px}
+.account-filter-grid .multi-field>span{font-size:8px;font-weight:700;letter-spacing:.25px;color:#8792a4}
+.account-filter-grid .multi-select-trigger{height:33px;padding:0 8px;font-size:9px;border-color:#e5eaf2}
+.account-filter-grid .multi-select-menu{min-width:220px}
