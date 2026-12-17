@@ -251,11 +251,11 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           <section className="metrics-grid">
             <Metric label="Accounts represented" value={result.totalAccounts} icon={<Building2 size={17} />} note="Distinct accounts across all matching contacts" />
             <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note={`${result.contacts.length.toLocaleString()} loaded so far`} />
-            <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note="Among loaded contacts" />
-            <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note="Among loaded contacts" />
-            <Metric label="Email activity" value={result.summary.emailEngaged} icon={<Mail size={17} />} note="Tasks or EmailMessage" />
-            <Metric label="Call activity" value={result.summary.callEngaged} icon={<Phone size={17} />} note="Logged calls" />
-            <Metric label="Other tasks" value={result.summary.taskEngaged} icon={<Check size={17} />} note="Tasks excluding email/call" />
+            <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note={`${result.summary.engaged.toLocaleString()} of ${result.contacts.length.toLocaleString()} evaluated`} />
+            <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note={`${result.summary.notEngaged.toLocaleString()} of ${result.contacts.length.toLocaleString()} evaluated`} />
+            <Metric label="Email activity" value={result.summary.emailEngaged} icon={<Mail size={17} />} note={`Among ${result.contacts.length.toLocaleString()} evaluated`} />
+            <Metric label="Call activity" value={result.summary.callEngaged} icon={<Phone size={17} />} note={`Among ${result.contacts.length.toLocaleString()} evaluated`} />
+            <Metric label="Other tasks" value={result.summary.taskEngaged} icon={<Check size={17} />} note={`Among ${result.contacts.length.toLocaleString()} evaluated`} />
           </section>
           <section className="results-card">
             <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts represented · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching contacts loaded</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
