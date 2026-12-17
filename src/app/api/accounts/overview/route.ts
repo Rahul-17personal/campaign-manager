@@ -5,7 +5,7 @@ import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { buildAccountFilterWhere } from "@/lib/salesforce/accounts";
 import { createContactSearchCursor, readContactSearchCursor, type ContactSearchPage } from "@/lib/salesforce/contact-search-cursor";
-import { getAudienceMetricsJob, startAudienceMetricsJob } from "@/lib/salesforce/audience-metrics";
+import { getAudienceMetricsJob, startAudienceMetricsJob, type AudienceMetricsSummary } from "@/lib/salesforce/audience-metrics";
 import { sfFields } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
 
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
     let metricsStatus: "queued" | "running" | "completed" | "failed";
     let metricsProcessed: number;
     let metricsTotal: number;
-    let metricsSummary = null as ReturnType<typeof getAudienceMetricsJob> extends infer T ? (T extends { summary: infer S } ? S : null) : null;
+    let metricsSummary: AudienceMetricsSummary | null = null;
     let metricsError: string | undefined;
 
     if (cursorId) {
@@ -142,7 +142,7 @@ export async function GET(request: NextRequest) {
       metricsStatus,
       metricsProcessed,
       metricsTotal,
-      metricsSummary,
+      ...(!cursorId ? { metricsSummary } : {}),
       ...(metricsError ? { metricsError } : {}),
       warnings,
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
