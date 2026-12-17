@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CampaignSyncStatus, CampaignStatus, ContactCampaignStatus } from "@prisma/client";
 import { apiUser } from "@/lib/auth/api-user";
-import { ensureCampaignDatabaseUser } from "@/lib/campaigns/storage";
+import {
+  claimLocalCampaignSync,
+  recordLocalCampaignSyncAudit,
+  updateLocalCampaign,
+  type LocalCampaign,
+} from "@/lib/campaigns/storage";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
-import { prisma } from "@/lib/prisma";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { soqlIn, soqlLiteral } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
@@ -25,60 +28,63 @@ function errorText(result?: CompositeSaveResult) {
     .join("; ") || "Salesforce did not confirm Campaign Member creation.";
 }
 
-export async function POST(_request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(_request, "campaigns-sync");
+export async function POST(request: NextRequest, context: RouteContext) {
+  const auth = await apiUser(request, "campaigns-sync");
   if (auth.response || !auth.user) return auth.response;
 
   const { campaignId } = await context.params;
-  try {
-    const userId = await ensureCampaignDatabaseUser(auth.user);
-    const campaign = await prisma.campaign.findFirst({
-      where: { id: campaignId, userId },
-      include: { contacts: { orderBy: { createdAt: "asc" } } },
-    });
-    if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
-    if (!campaign.contacts.length) return NextResponse.json({ error: "This campaign has no saved Contacts." }, { status: 400 });
-    if (campaign.contacts.length > MAX_CAMPAIGN_CONTACTS) {
-      return NextResponse.json({ error: `A Salesforce campaign batch cannot exceed ${MAX_CAMPAIGN_CONTACTS} Contacts.` }, { status: 400 });
-    }
+  let claimedCampaign: LocalCampaign | null = null;
 
-    const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
-    const claim = await prisma.campaign.updateMany({
-      where: {
-        id: campaign.id,
-        userId,
-        OR: [
-          { salesforceSyncStatus: { not: CampaignSyncStatus.IN_PROGRESS } },
-          { syncStartedAt: null },
-          { syncStartedAt: { lt: staleBefore } },
-        ],
-      },
-      data: {
-        salesforceSyncStatus: CampaignSyncStatus.IN_PROGRESS,
-        salesforceSyncError: null,
-        syncStartedAt: new Date(),
-      },
-    });
-    if (claim.count !== 1) {
+  try {
+    const claim = await claimLocalCampaignSync(
+      campaignId,
+      auth.user.salesforceOrgId,
+      auth.user.salesforceUserId,
+    );
+    if (!claim.campaign && claim.conflict) {
       return NextResponse.json({
         error: "This campaign is already syncing. Wait for the current sync to finish before retrying.",
       }, { status: 409 });
     }
+    if (!claim.campaign) {
+      return NextResponse.json({ error: "Campaign was not found in local storage." }, { status: 404 });
+    }
+    claimedCampaign = claim.campaign;
+
+    const campaign = claimedCampaign;
+    if (!campaign.contacts.length) {
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        ...current,
+        salesforceSyncStatus: "FAILED",
+        salesforceSyncError: "This campaign has no saved Contacts.",
+        syncStartedAt: null,
+      }));
+      return NextResponse.json({ error: "This campaign has no saved Contacts." }, { status: 400 });
+    }
+    if (campaign.contacts.length > MAX_CAMPAIGN_CONTACTS) {
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        ...current,
+        salesforceSyncStatus: "FAILED",
+        salesforceSyncError: "A Salesforce campaign batch cannot exceed " + MAX_CAMPAIGN_CONTACTS + " Contacts.",
+        syncStartedAt: null,
+      }));
+      return NextResponse.json({ error: "A Salesforce campaign batch cannot exceed " + MAX_CAMPAIGN_CONTACTS + " Contacts." }, { status: 400 });
+    }
 
     const client = await SalesforceClient.forUser(auth.user.id);
-    const uniqueSalesforceName = `CM-${campaign.id}-${campaign.name}`.slice(0, 80);
+    const uniqueSalesforceName = ("CM-" + campaign.id + "-" + campaign.name).slice(0, 80);
 
-    // The deterministic Campaign name makes a retry safe if Salesforce created
-    // the Campaign but the app process stopped before saving its returned ID.
+    // Deterministic naming recovers a Campaign if Salesforce created it but the
+    // local app stopped before persisting the returned Campaign ID.
     let salesforceCampaignId = campaign.salesforceCampaignId;
     if (!salesforceCampaignId) {
       const existingCampaign = await client.query<SfRecord>(
-        `SELECT Id FROM Campaign
-         WHERE Name = ${soqlLiteral(uniqueSalesforceName)}
-           AND OwnerId = ${soqlLiteral(auth.user.salesforceUserId)}
-         LIMIT 1`,
+        "SELECT Id FROM Campaign WHERE Name = " + soqlLiteral(uniqueSalesforceName)
+          + " AND OwnerId = " + soqlLiteral(auth.user.salesforceUserId) + " LIMIT 1",
       );
-      salesforceCampaignId = existingCampaign.records[0]?.Id ?? null;
+      salesforceCampaignId = typeof existingCampaign.records[0]?.Id === "string"
+        ? String(existingCampaign.records[0].Id)
+        : null;
 
       if (!salesforceCampaignId) {
         const created = await client.createRecord<{ id: string; success: boolean; errors?: unknown[] }>(
@@ -95,22 +101,24 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         salesforceCampaignId = created.id;
       }
 
-      await prisma.campaign.update({
-        where: { id: campaign.id },
-        data: { salesforceCampaignId },
-      });
+      const saved = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        ...current,
+        salesforceCampaignId,
+      }));
+      if (!saved) throw new Error("Campaign disappeared from local storage after Salesforce Campaign creation.");
     }
 
     const contactIds = campaign.contacts.map((contact) => contact.salesforceContactId);
     const existingMembers = await client.queryAllPages<SfRecord>(
-      `SELECT Id, ContactId FROM CampaignMember
-       WHERE CampaignId = ${soqlLiteral(salesforceCampaignId)}
-         AND ContactId IN ${soqlIn(contactIds)}`,
+      "SELECT Id, ContactId FROM CampaignMember WHERE CampaignId = " + soqlLiteral(salesforceCampaignId)
+        + " AND ContactId IN " + soqlIn(contactIds),
       MAX_CAMPAIGN_CONTACTS,
     );
     const memberByContact = new Map<string, string>();
     for (const member of existingMembers) {
-      if (typeof member.ContactId === "string") memberByContact.set(member.ContactId, member.Id);
+      if (typeof member.ContactId === "string" && typeof member.Id === "string") {
+        memberByContact.set(member.ContactId, member.Id);
+      }
     }
 
     const missingContactIds = contactIds.filter((id) => !memberByContact.has(id));
@@ -122,7 +130,6 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         batch.map((contactId) => ({
           CampaignId: salesforceCampaignId,
           ContactId: contactId,
-          // Let Salesforce apply the Campaign's configured default member status.
         })),
       );
       results.forEach((result, resultIndex) => {
@@ -131,76 +138,64 @@ export async function POST(_request: NextRequest, context: RouteContext) {
       });
     }
 
-    // Re-read Salesforce after inserts. This confirms successes and makes
-    // duplicate-value responses harmless on retries or concurrent external syncs.
+    // Re-read Salesforce after writes; existing members are retained and are
+    // not inserted again on retries.
     const verifiedMembers = await client.queryAllPages<SfRecord>(
-      `SELECT Id, ContactId FROM CampaignMember
-       WHERE CampaignId = ${soqlLiteral(salesforceCampaignId)}
-         AND ContactId IN ${soqlIn(contactIds)}`,
+      "SELECT Id, ContactId FROM CampaignMember WHERE CampaignId = " + soqlLiteral(salesforceCampaignId)
+        + " AND ContactId IN " + soqlIn(contactIds),
       MAX_CAMPAIGN_CONTACTS,
     );
     memberByContact.clear();
     for (const member of verifiedMembers) {
-      if (typeof member.ContactId === "string") memberByContact.set(member.ContactId, member.Id);
+      if (typeof member.ContactId === "string" && typeof member.Id === "string") {
+        memberByContact.set(member.ContactId, member.Id);
+      }
     }
 
     const successfulIds = new Set(memberByContact.keys());
     const failedIds = contactIds.filter((id) => !successfulIds.has(id));
-    await prisma.$transaction(
-      campaign.contacts.map((contact) => {
-        const memberId = memberByContact.get(contact.salesforceContactId);
-        return prisma.campaignContact.updateMany({
-          where: { campaignId: campaign.id, salesforceContactId: contact.salesforceContactId },
-          data: memberId
-            ? {
-                salesforceCampaignMemberId: memberId,
-                status: ContactCampaignStatus.SYNCED_TO_SALESFORCE,
-                failureReason: null,
-              }
-            : {
-                status: ContactCampaignStatus.FAILED,
-                failureReason: creationErrors.get(contact.salesforceContactId) ?? "Salesforce Campaign Member was not returned after sync.",
-              },
-        });
-      }),
-    );
-
-    const syncStatus = failedIds.length === 0
-      ? CampaignSyncStatus.COMPLETED
+    const syncStatus: LocalCampaign["salesforceSyncStatus"] = failedIds.length === 0
+      ? "COMPLETED"
       : successfulIds.size > 0
-        ? CampaignSyncStatus.PARTIAL
-        : CampaignSyncStatus.FAILED;
+        ? "PARTIAL"
+        : "FAILED";
     const syncError = failedIds.length
-      ? `${failedIds.length} Campaign Member(s) could not be verified in Salesforce.`
+      ? failedIds.length + " Campaign Member(s) could not be verified in Salesforce."
       : null;
-    await prisma.$transaction([
-      prisma.campaign.update({
-        where: { id: campaign.id },
-        data: {
-          salesforceCampaignId,
-          salesforceSyncStatus: syncStatus,
-          salesforceSyncError: syncError,
-          salesforceSyncedAt: failedIds.length ? null : new Date(),
-          syncStartedAt: null,
-          status: syncStatus === CampaignSyncStatus.COMPLETED ? CampaignStatus.READY : CampaignStatus.DRAFT,
-        },
+    const syncedAt = failedIds.length === 0 ? new Date().toISOString() : null;
+
+    const updatedCampaign = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      ...current,
+      salesforceCampaignId,
+      salesforceSyncStatus: syncStatus,
+      salesforceSyncError: syncError,
+      salesforceSyncedAt: syncedAt,
+      syncStartedAt: null,
+      status: syncStatus === "COMPLETED" ? "READY" : "DRAFT",
+      contacts: current.contacts.map((contact) => {
+        const memberId = memberByContact.get(contact.salesforceContactId);
+        return memberId
+          ? {
+              ...contact,
+              salesforceCampaignMemberId: memberId,
+              status: "SYNCED_TO_SALESFORCE",
+              failureReason: null,
+            }
+          : {
+              ...contact,
+              status: "FAILED",
+              failureReason: creationErrors.get(contact.salesforceContactId) ?? "Salesforce Campaign Member was not returned after sync.",
+            };
       }),
-      prisma.auditLog.create({
-        data: {
-          userId,
-          campaignId: campaign.id,
-          action: "CAMPAIGN_SALESFORCE_SYNC",
-          entityType: "Campaign",
-          entityId: campaign.id,
-          metadata: {
-            salesforceCampaignId,
-            requestedContacts: contactIds.length,
-            syncedContacts: successfulIds.size,
-            failedContacts: failedIds.length,
-          },
-        },
-      }),
-    ]);
+    }));
+    if (!updatedCampaign) throw new Error("Campaign disappeared from local storage after Salesforce sync.");
+
+    await recordLocalCampaignSyncAudit(updatedCampaign, {
+      salesforceCampaignId,
+      requestedContacts: contactIds.length,
+      syncedContacts: successfulIds.size,
+      failedContacts: failedIds.length,
+    });
 
     return NextResponse.json({
       campaignId: campaign.id,
@@ -215,8 +210,8 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         reason: creationErrors.get(id) ?? "Salesforce Campaign Member could not be verified.",
       })),
       message: failedIds.length
-        ? `Synced ${successfulIds.size} of ${contactIds.length} Contacts. You can safely retry the failed members.`
-        : `All ${successfulIds.size} Contacts are synced to Salesforce.`,
+        ? "Synced " + successfulIds.size + " of " + contactIds.length + " Contacts. You can safely retry the failed members."
+        : "All " + successfulIds.size + " Contacts are synced to Salesforce.",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Salesforce Campaign sync failed.";
@@ -226,17 +221,14 @@ export async function POST(_request: NextRequest, context: RouteContext) {
       error: message,
     });
     try {
-      const userId = await ensureCampaignDatabaseUser(auth.user);
-      await prisma.campaign.updateMany({
-        where: { id: campaignId, userId },
-        data: {
-          salesforceSyncStatus: CampaignSyncStatus.FAILED,
-          salesforceSyncError: message.slice(0, 1000),
-          syncStartedAt: null,
-        },
-      });
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        ...current,
+        salesforceSyncStatus: "FAILED",
+        salesforceSyncError: message.slice(0, 1000),
+        syncStartedAt: null,
+      }));
     } catch {
-      // Preserve the original Salesforce error if the database is also unavailable.
+      // Preserve the original Salesforce error if local storage also fails.
     }
     return NextResponse.json({ error: message }, { status: 502 });
   }
