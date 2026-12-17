@@ -1,6 +1,6 @@
 # Campaign Manager
 
-A Salesforce-permission-aware campaign discovery workspace built with Next.js, TypeScript, PostgreSQL, and Prisma. The current foundation focuses on Salesforce user login, audience filters, and recent activity calculations. Email, Orum calling, Salesforce Campaign write-back, and Reply.io are later phases.
+A Salesforce-permission-aware campaign discovery workspace built with Next.js and TypeScript. Local campaigns are persisted to a Git-ignored JSON file; Salesforce remains the CRM system used for discovery and explicit Campaign/Campaign Member sync.
 
 ## Project structure
 
@@ -32,7 +32,7 @@ prisma/
 - Query field names come from server-side environment field mappings and are checked against a Salesforce API-name allowlist. Values are escaped before SOQL serialization.
 - Accounts and Contacts are returned from Salesforce in pages, with contact engagement calculated from Tasks and EmailMessage over a configurable lookback.
 - Email opt-out and Do Not Call flags are shown and counted. The UI includes engagement tabs and manual filters.
-- A PostgreSQL/Prisma data model is in place for future campaign operations.
+- Local email campaign batches (maximum 50 Contacts) are saved in `.local-data/campaigns.json`; no local database is required.
 
 ## Salesforce field mappings to confirm
 
@@ -57,7 +57,6 @@ Country, state, time zone and Account HQ region are independent exact-match Acco
 ## Prerequisites
 
 - Node.js 20.9+
-- PostgreSQL 15+
 - A Salesforce Connected App / External Client App configured for OAuth Web Server flow and PKCE.
 - Anthropic API key for natural-language parsing (optional; filters can be edited manually).
 
@@ -69,11 +68,11 @@ For a local Salesforce login and discovery test without installing Docker or Pos
 LOCAL_AUTH_MODE=memory
 ```
 
-In development this is also the default when `LOCAL_AUTH_MODE` is omitted. The authenticated Salesforce user and encrypted tokens are held only in the running Node.js process. Restarting the dev server clears the user session, so sign in again. Do not use memory mode in production; the app explicitly rejects it when `NODE_ENV=production`. Campaign creation and other persistent app data still require PostgreSQL.
+In development this is also the default when `LOCAL_AUTH_MODE` is omitted. The authenticated Salesforce user and encrypted tokens are held only in the running Node.js process. Restarting the dev server clears the user session, so sign in again. Do not use memory mode in production; the app explicitly rejects it when `NODE_ENV=production`. Saved campaign batches persist separately in the local `.local-data/campaigns.json` file.
 
-Required local values for the Salesforce callback are `AUTH_SESSION_SECRET` (at least 32 characters), a 32-byte `TOKEN_ENCRYPTION_KEY` (base64 or raw bytes), Salesforce OAuth client ID, callback URL, and My Domain login URL. `DATABASE_URL` can be left blank while using memory mode.
+Required local values for the Salesforce callback are `AUTH_SESSION_SECRET` (at least 32 characters), a 32-byte `TOKEN_ENCRYPTION_KEY` (base64 or raw bytes), Salesforce OAuth client ID, callback URL, and My Domain login URL. No `DATABASE_URL` is required.
 
-## Local setup
+## Local setup (no Docker or database)
 
 1. Install dependencies:
 
@@ -81,47 +80,32 @@ Required local values for the Salesforce callback are `AUTH_SESSION_SECRET` (at 
    npm install
    ```
 
-2. Start PostgreSQL:
+2. Copy the environment template:
 
-   ```bash
-   docker compose up -d postgres
+   ```powershell
+   Copy-Item .env.example .env
    ```
 
-3. Copy environment template and configure secrets:
+3. Configure Salesforce OAuth and the local session secrets in `.env`. Generate two separate secrets:
 
-   ```bash
-   cp .env.example .env
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 
-   Generate secrets (the encryption key must be 32 random bytes, base64 encoded):
+   Put the base64 output in `TOKEN_ENCRYPTION_KEY` and the hex output in `AUTH_SESSION_SECRET`. Set the Salesforce client ID, redirect URI, and login URL. Never commit the real `.env`.
 
-   ```bash
-   openssl rand -base64 32
-   openssl rand -hex 32
-   ```
+4. Keep `LOCAL_AUTH_MODE=memory`. The local campaign store defaults to `.local-data/campaigns.json`; optionally change `CAMPAIGN_DATA_DIR` to another writable folder. This directory is excluded from Git.
 
-   Put the base64 output in `TOKEN_ENCRYPTION_KEY`; use a separate random value for `AUTH_SESSION_SECRET`. Never commit the real `.env`.
+5. Start Next.js:
 
-4. Set `DATABASE_URL`, Salesforce Connected App settings, redirect URI, and optionally `ANTHROPIC_API_KEY`. The Salesforce redirect URI must exactly match:
-
-   ```
-   http://localhost:3000/api/auth/salesforce/callback
-   ```
-
-5. Generate and apply the initial schema:
-
-   ```bash
-   npx prisma generate
-   npx prisma migrate dev --name init
-   ```
-
-6. Start Next.js:
-
-   ```bash
+   ```powershell
    npm run dev
    ```
 
-7. Open http://localhost:3000 and choose **Continue with Salesforce**.
+6. Open http://localhost:3000 and choose **Continue with Salesforce**.
+
+No Docker, PostgreSQL, SQLite, `DATABASE_URL`, or Prisma migration commands are needed for this local workflow. Campaign drafts persist across app restarts in the local JSON file. Salesforce API calls happen only when you use Salesforce-backed discovery or explicitly choose **Sync to Salesforce**.
 
 ## Salesforce Connected App setup
 
@@ -235,7 +219,7 @@ For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm inst
 - Salesforce contact retrieval is capped to 5,000 records per account result page; account pagination is supported by the API offset.
 - Rate limiter is an in-memory development guard, not a multi-instance production limiter. Use Redis or another shared store for AWS.
 - Refresh-token rotation, revocation, and expiry must be verified against Connected App policies before production use.
-- Run the typecheck and test suite in your development environment after installing dependencies and applying the migration.
+- Local file storage is intended for one local development instance. It serializes writes within the Node.js process; do not run multiple local app instances against the same JSON file.
 
 ## AWS deployment notes
 
