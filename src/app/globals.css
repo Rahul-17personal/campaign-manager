@@ -12,18 +12,18 @@
 /* Compact searchable multi-select filters */
 .multi-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
 .multi-select-dropdown{position:relative;width:100%}
-.multi-select-dropdown>summary{
-  list-style:none;cursor:pointer;height:40px;width:100%;padding:0 11px;
+.multi-select-trigger{
+  cursor:pointer;height:40px;width:100%;padding:0 11px;
   border:1px solid #e6eaf1;border-radius:7px;background:#fff;color:#647187;
   display:flex;align-items:center;justify-content:space-between;gap:10px;
-  font-size:11px;user-select:none
+  font-size:11px;user-select:none;text-align:left
 }
-.multi-select-dropdown>summary::-webkit-details-marker{display:none}
-.multi-select-dropdown[open]>summary{border-color:#a9bcff;box-shadow:0 0 0 3px #315eea0c}
+.multi-select-trigger:hover{border-color:#c9d3e5}
+.multi-select-dropdown.open .multi-select-trigger{border-color:#a9bcff;box-shadow:0 0 0 3px #315eea0c}
 .dropdown-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a0a9b7}
 .dropdown-summary.selected{color:#40516f;font-weight:600}
-.multi-select-dropdown>summary svg{flex:none;color:#8d99aa;transition:transform .15s}
-.multi-select-dropdown[open]>summary svg{transform:rotate(180deg)}
+.multi-select-trigger svg{flex:none;color:#8d99aa;transition:transform .15s}
+.multi-select-dropdown.open .multi-select-trigger svg{transform:rotate(180deg)}
 .multi-select-menu{
   position:absolute;z-index:30;top:calc(100% + 6px);left:0;width:100%;min-width:235px;
   padding:9px;background:#fff;border:1px solid #e3e8f0;border-radius:9px;
