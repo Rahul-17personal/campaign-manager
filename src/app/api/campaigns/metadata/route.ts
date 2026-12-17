@@ -14,6 +14,7 @@ const FIELD_LABELS: Record<string, string> = {
   EndDate: "End Date",
   Description: "Description",
   ParentId: "Parent Campaign",
+  CampaignMemberRecordTypeId: "Campaign Member Type",
   CurrencyIsoCode: "Campaign Currency",
   BudgetedCost: "Budgeted Cost in Campaign",
   ActualCost: "Actual Cost in Campaign",
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     if (availableFields.get("ParentId")?.createable) {
       try {
         const result = await client.query<SfRecord>(
-          "SELECT Id, Name FROM Campaign WHERE IsActive = true ORDER BY Name LIMIT 200",
+          "SELECT Id, Name FROM Campaign ORDER BY Name LIMIT 200",
         );
         parentCampaigns = result.records
           .filter((record) => typeof record.Id === "string" && typeof record.Name === "string")
@@ -59,10 +60,25 @@ export async function GET(request: Request) {
       }
     }
 
+    let campaignMemberRecordTypes: Array<{ id: string; name: string }> = [];
+    if (availableFields.get("CampaignMemberRecordTypeId")?.createable) {
+      try {
+        const result = await client.query<SfRecord>(
+          "SELECT Id, Name FROM RecordType WHERE SobjectType = 'CampaignMember' AND IsActive = true ORDER BY Name LIMIT 100",
+        );
+        campaignMemberRecordTypes = result.records
+          .filter((record) => typeof record.Id === "string" && typeof record.Name === "string")
+          .map((record) => ({ id: String(record.Id), name: String(record.Name) }));
+      } catch {
+        // Campaign Member Type is optional; keep the rest of the metadata usable.
+      }
+    }
+
     return NextResponse.json({
       objectCreateable: Boolean(describe.createable),
       fields,
       parentCampaigns,
+      campaignMemberRecordTypes,
       campaignOwner: auth.user.salesforceUsername ?? auth.user.salesforceUserId,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
