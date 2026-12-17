@@ -1,5 +1,5 @@
 import { env } from "@/lib/env";
-import { prisma } from "@/lib/prisma";
+import { getSalesforceUserById, updateSalesforceUserTokens } from "@/lib/auth/user-store";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { refreshSalesforceToken } from "@/lib/auth/salesforce-oauth";
 
@@ -13,19 +13,16 @@ export class SalesforceClient {
   }
 
   static async forUser(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+    const user = await getSalesforceUserById(userId);
     if (!user) throw new Error("UNAUTHENTICATED");
     let token = decryptSecret(user.salesforceAccessToken);
     if (user.salesforceTokenExpiry && user.salesforceTokenExpiry.getTime() < Date.now() + 60_000) {
       if (!user.salesforceRefreshToken) throw new Error("Salesforce session expired. Sign in again.");
       const refreshed = await refreshSalesforceToken(decryptSecret(user.salesforceRefreshToken));
       token = refreshed.access_token;
-      await prisma.user.update({
-        where: { id: userId },
-        data: {
-          salesforceAccessToken: encryptSecret(token),
-          ...(refreshed.refresh_token ? { salesforceRefreshToken: encryptSecret(refreshed.refresh_token) } : {}),
-        },
+      await updateSalesforceUserTokens(userId, {
+        salesforceAccessToken: encryptSecret(token),
+        ...(refreshed.refresh_token ? { salesforceRefreshToken: encryptSecret(refreshed.refresh_token) } : {}),
       });
     }
     return new SalesforceClient(user.salesforceInstanceUrl, token);
