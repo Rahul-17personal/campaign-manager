@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api-user";
 import { SalesforceClient } from "@/lib/salesforce/client";
-import { sfFields } from "@/lib/salesforce/field-map";
+import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -25,10 +25,16 @@ export async function GET(request: Request) {
 
     const client = await SalesforceClient.forUser(auth.user.id);
 
-    async function getDistinctValues(field: string) {
+    const url = new URL(request.url);
+    const selectedCountries = [...new Set(url.searchParams.getAll("country").map((value) => value.trim()).filter(Boolean))];
+    const countryConstraint = selectedCountries.length
+      ? ` AND ${fields.countries} IN ${soqlIn(selectedCountries)}`
+      : "";
+
+    async function getDistinctValues(field: string, restrictToCountry = false) {
       const result = await client.queryAggregate<Record<string, unknown>>(
         `SELECT ${field} FROM Account
-         WHERE ${field} != null
+         WHERE ${field} != null${restrictToCountry ? countryConstraint : ""}
          GROUP BY ${field}
          ORDER BY ${field}`,
       );
@@ -43,9 +49,9 @@ export async function GET(request: Request) {
     // 100 Account rows loaded into the browser.
     const [countries, states, timeZones, hqRegions] = await Promise.all([
       getDistinctValues(fields.countries),
-      getDistinctValues(fields.states),
-      getDistinctValues(fields.timeZones),
-      getDistinctValues(fields.hqRegions),
+      getDistinctValues(fields.states, true),
+      getDistinctValues(fields.timeZones, true),
+      getDistinctValues(fields.hqRegions, true),
     ]);
 
     return NextResponse.json(
