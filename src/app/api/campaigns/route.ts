@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
         contactCount: campaign._count.contacts,
         createdAt: campaign.createdAt,
       },
-      message: \`Saved campaign with \${campaign._count.contacts} eligible Contacts. It is ready to sync to Salesforce.\`,
+      message: `Saved campaign with ${campaign._count.contacts} eligible Contacts. It is ready to sync to Salesforce.`,
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Campaign could not be saved.";
