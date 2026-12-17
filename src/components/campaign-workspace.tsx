@@ -14,7 +14,7 @@ type Contact = {
     taskEngaged: boolean; lastTaskAt: string | null;
   };
 };
-type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
+type Account = { id: string; name: string; industry: string; region: string; state: string; timeZone: string; hqRegion: string; contacts: Contact[] };
 type AccountOverviewRow = {
   id: string; name: string; industry: string; region: string; state: string;
   timeZone: string; hqRegion: string;
