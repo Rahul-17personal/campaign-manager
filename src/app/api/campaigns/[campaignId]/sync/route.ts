@@ -108,7 +108,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           Name: campaign.name,
           ...campaign.salesforceFields,
         };
-        if (describe.fields.some((field) => field.name === "OwnerId" && field.createable)) {
+        if (!values.OwnerId && describe.fields.some((field) => field.name === "OwnerId" && field.createable)) {
           values.OwnerId = auth.user.salesforceUserId;
         }
         const created = await client.createRecord<{ id: string; success: boolean; errors?: unknown[] }>(
