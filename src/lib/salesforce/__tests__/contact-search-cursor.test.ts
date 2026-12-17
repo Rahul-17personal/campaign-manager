@@ -44,10 +44,17 @@ describe("Salesforce contact search cursor", () => {
   });
 
   it("keeps Account overview cursors separate from Contact table cursors", async () => {
-    const client = { queryMore: vi.fn() };
+    const client = {
+      queryMore: vi.fn().mockResolvedValue({ records: [], totalSize: 1, done: true }),
+    };
     const accountPage = await createContactSearchCursor(
       "user-1",
-      { records: [{ Id: "001000000000001" }], totalSize: 1, done: true },
+      {
+        records: [{ Id: "001000000000001" }],
+        totalSize: 2,
+        done: false,
+        nextRecordsUrl: "/services/data/v65.0/query/account-locator",
+      },
       client as never,
       10,
       "accounts",
