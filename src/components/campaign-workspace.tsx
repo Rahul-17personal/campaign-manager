@@ -837,10 +837,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   : "Default: first 10 non-engaged Contacts in Salesforce name order. You can change the selection manually below."}</p>
               </div>
               <div className="selection-action-buttons">
-                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null}>
+                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
                   <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
                 </button>
-                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null}>
+                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
                   <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
                 </button>
               </div>
