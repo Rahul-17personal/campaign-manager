@@ -41,7 +41,7 @@ describe("full-audience Salesforce engagement metrics", () => {
       job = getAudienceMetricsJob(jobId, "user-1");
     }
 
-    expect(job?.status).toBe("completed");
+    expect(job?.status, job?.error ?? "metrics job did not complete").toBe("completed");
     expect(job?.processedContacts).toBe(3);
     expect(job?.summary).toEqual({
       totalContacts: 3,
