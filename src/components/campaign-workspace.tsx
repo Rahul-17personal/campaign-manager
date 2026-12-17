@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
 
-type Filters = { team: string; campaignType: string; regions: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
+type Filters = { team: string; campaignType: string; countries: string; states: string; timeZones: string; hqRegions: string; industries: string[]; industryGroups: string[]; lookbackDays: number };
 type Contact = {
   id: string; accountId: string; name: string; firstName: string; lastName: string;
   email: string; phone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
@@ -17,6 +17,7 @@ type Contact = {
 type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
 type AccountOverviewRow = {
   id: string; name: string; industry: string; region: string; state: string;
+  timeZone: string; hqRegion: string;
   totalContacts: number | null; engagedContacts: number | null; notEngagedContacts: number | null;
 };
 type AccountListFilters = {
@@ -115,8 +116,14 @@ function mergeContactPages(previous: SearchResponse, next: SearchResponse): Sear
   };
 }
 
-const initialFilters: Filters = { team: "", campaignType: "", regions: [], industries: [], industryGroups: [], lookbackDays: 90 };
-const regions = ["United States", "Canada", "United Kingdom", "Germany", "France", "Netherlands", "India", "Australia", "Singapore"];
+const initialFilters: Filters = {
+  team: "", campaignType: "", countries: "", states: "", timeZones: "", hqRegions: "",
+  industries: [], industryGroups: [], lookbackDays: 90,
+};
+
+function splitFilterValues(value: string) {
+  return [...new Set(value.split(/[,;\\n]/).map((item) => item.trim()).filter(Boolean))];
+}
 
 export function CampaignWorkspace({ username, salesforceUserId }: { username: string; salesforceUserId: string }) {
   const router = useRouter();
@@ -173,7 +180,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
     const filtered = accounts.filter((account) => {
       const accountRegion = [account.region, account.state].filter(Boolean).join(", ");
-      if (term && ![account.name, account.industry, accountRegion].some((value) => value.toLowerCase().includes(term))) return false;
+      if (term && ![account.name, account.industry, accountRegion, account.timeZone, account.hqRegion].some((value) => value.toLowerCase().includes(term))) return false;
       if (accountListFilters.industry && account.industry !== accountListFilters.industry) return false;
       if (accountListFilters.region && accountRegion !== accountListFilters.region) return false;
       if (!inRange(account.totalContacts, accountListFilters.minContacts, accountListFilters.maxContacts)) return false;
@@ -309,7 +316,19 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       const response = await fetch("/api/campaigns/parse", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not interpret that request.");
-      setFilters({ ...initialFilters, ...data.filters });
+      const suggested = data.filters ?? {};
+      setFilters({
+        ...initialFilters,
+        team: suggested.team ?? "",
+        campaignType: suggested.campaignType ?? "",
+        countries: [...(suggested.countries ?? []), ...(suggested.regions ?? [])].join(", "),
+        states: (suggested.states ?? []).join(", "),
+        timeZones: (suggested.timeZones ?? []).join(", "),
+        hqRegions: (suggested.hqRegions ?? []).join(", "),
+        industries: suggested.industries ?? [],
+        industryGroups: [],
+        lookbackDays: suggested.lookbackDays ?? 90,
+      });
       setNotice("AI suggestions are ready. Review the filters, then find accounts.");
     } catch (e) { setError(e instanceof Error ? e.message : "AI parsing failed."); }
     finally { setLoadingAi(false); }
@@ -320,8 +339,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       campaignType: filters.campaignType,
       lookbackDays: String(filters.lookbackDays),
     });
-    const allRegionsSelected = regions.length > 0 && filters.regions.length === regions.length;
-    if (!allRegionsSelected) filters.regions.forEach((value) => params.append("region", value));
+    splitFilterValues(filters.countries).forEach((value) => params.append("country", value));
+    splitFilterValues(filters.states).forEach((value) => params.append("state", value));
+    splitFilterValues(filters.timeZones).forEach((value) => params.append("timeZone", value));
+    splitFilterValues(filters.hqRegions).forEach((value) => params.append("hqRegion", value));
 
     const allIndustryGroupsSelected = INDUSTRY_GROUPS.length > 0 && filters.industryGroups.length === INDUSTRY_GROUPS.length;
     const allIndividualIndustriesSelected = SALESFORCE_INDUSTRIES.length > 0 && filters.industries.length === SALESFORCE_INDUSTRIES.length;
@@ -634,16 +655,26 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <label className="field"><span>Engagement lookback</span><select value={filters.lookbackDays} onChange={(e) => setFilters({ ...filters, lookbackDays: Number(e.target.value) })}><option value={30}>Last 30 days</option><option value={60}>Last 60 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option></select><ChevronDown className="select-chevron" size={14} /></label>
           </div>
           <div className="multi-grid">
-            <MultiSelectDropdown
-              id="regions"
-              label="Target regions"
-              options={regions}
-              selected={filters.regions}
-              placeholder="All regions"
-              open={openFilter === "regions"}
-              onOpenChange={(open) => setOpenFilter(open ? "regions" : null)}
-              onToggle={(value) => toggleValue("regions", value)}
-            />
+            <label className="field">
+              <span>Country · Country__c</span>
+              <input value={filters.countries} onChange={(event) => setFilters({ ...filters, countries: event.target.value })} placeholder="Enter exact value(s)" />
+              <small className="sub-field-label">Multiple values: separate with commas</small>
+            </label>
+            <label className="field">
+              <span>State · State__c</span>
+              <input value={filters.states} onChange={(event) => setFilters({ ...filters, states: event.target.value })} placeholder="Enter exact value(s)" />
+              <small className="sub-field-label">Multiple values: separate with commas</small>
+            </label>
+            <label className="field">
+              <span>Time zone · Time_zone__c</span>
+              <input value={filters.timeZones} onChange={(event) => setFilters({ ...filters, timeZones: event.target.value })} placeholder="Enter exact value(s)" />
+              <small className="sub-field-label">Multiple values: separate with commas</small>
+            </label>
+            <label className="field">
+              <span>Account HQ region · Account_HQ_Region_c__c</span>
+              <input value={filters.hqRegions} onChange={(event) => setFilters({ ...filters, hqRegions: event.target.value })} placeholder="Enter exact value(s)" />
+              <small className="sub-field-label">Multiple values: separate with commas</small>
+            </label>
             <MultiSelectDropdown
               id="industry-groups"
               label="Industry groups"
@@ -718,7 +749,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               <div className="account-filter-grid">
                 <label className="account-filter-field account-search-field">
                   <span>Account name</span>
-                  <div className="account-filter-input-icon"><Search size={13} /><input value={accountListFilters.search} onChange={(event) => updateAccountListFilter("search", event.target.value)} placeholder="Search account, industry or region" /></div>
+                  <div className="account-filter-input-icon"><Search size={13} /><input value={accountListFilters.search} onChange={(event) => updateAccountListFilter("search", event.target.value)} placeholder="Search account, industry, country, timezone or HQ region" /></div>
                 </label>
                 <label className="account-filter-field">
                   <span>Industry</span>
@@ -769,7 +800,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               <table className="account-selection-table">
                 <thead><tr>
                   <th><input type="checkbox" aria-label="Select all displayed Accounts" checked={visibleAccounts.length > 0 && visibleAccounts.every((account) => selectedAccountIds.includes(account.id))} onChange={(event) => toggleVisibleAccounts(event.target.checked)} /></th>
-                  <th>ACCOUNT</th><th>INDUSTRY</th><th>REGION</th><th>TOTAL CONTACTS</th><th>ENGAGED</th><th>NOT ENGAGED</th>
+                  <th>ACCOUNT</th><th>INDUSTRY</th><th>COUNTRY / STATE</th><th>TIME ZONE</th><th>HQ REGION</th><th>TOTAL CONTACTS</th><th>ENGAGED</th><th>NOT ENGAGED</th>
                 </tr></thead>
                 <tbody>
                   {visibleAccounts.map((account) => (
@@ -778,12 +809,14 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                       <td><strong className="account-name">{account.name || "Unnamed Account"}</strong></td>
                       <td><span className="table-text">{account.industry || "—"}</span></td>
                       <td><span className="table-text">{[account.region, account.state].filter(Boolean).join(", ") || "—"}</span></td>
+                      <td><span className="table-text">{account.timeZone || "—"}</span></td>
+                      <td><span className="table-text">{account.hqRegion || "—"}</span></td>
                       <td><strong className="account-count">{account.totalContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.totalContacts.toLocaleString()}</strong></td>
                       <td><span className="account-engaged-count">{account.engagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.engagedContacts.toLocaleString()}</span></td>
                       <td><span className="account-not-engaged-count">{account.notEngagedContacts === null ? (accountOverview.metricsStatus === "failed" ? "—" : "Calculating…") : account.notEngagedContacts.toLocaleString()}</span></td>
                     </tr>
                   ))}
-                  {!visibleAccounts.length && <tr><td colSpan={7} className="empty-state">No Accounts match the current filters. Try clearing one or more filters.</td></tr>}
+                  {!visibleAccounts.length && <tr><td colSpan={9} className="empty-state">No Accounts match the current filters. Try clearing one or more filters.</td></tr>}
                 </tbody>
               </table>
             </div>
