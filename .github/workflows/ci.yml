@@ -2,9 +2,9 @@ name: Campaign Manager CI
 
 on:
   push:
-    branches: ["main", "phase1/**"]
+    branches: ["main", "phase1/**", "phase2a/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "phase1/**"]
 
 jobs:
   validate:
