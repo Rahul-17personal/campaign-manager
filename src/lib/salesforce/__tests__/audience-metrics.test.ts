@@ -53,6 +53,59 @@ describe("full-audience Salesforce engagement metrics", () => {
     });
   });
 
+  it("returns per-Account total, engaged, and not-engaged counts for the Account selection step", async () => {
+    const client = {
+      query: vi.fn().mockResolvedValue({
+        records: [
+          { Id: "c1", AccountId: "a1" },
+          { Id: "c2", AccountId: "a1" },
+          { Id: "c3", AccountId: "a2" },
+        ],
+        totalSize: 3,
+        done: true,
+      }),
+      queryAggregate: vi.fn((soql: string) => {
+        if (soql.includes("TaskSubtype = 'Email'")) {
+          return Promise.resolve({ records: [{ WhoId: "c1" }], totalSize: 1, done: true });
+        }
+        if (soql.includes("TaskSubtype = 'Call'")) {
+          return Promise.resolve({ records: [{ WhoId: "c2" }], totalSize: 1, done: true });
+        }
+        if (soql.includes("TaskSubtype = null")) {
+          return Promise.resolve({ records: [], totalSize: 0, done: true });
+        }
+        if (soql.includes("EmailMessageRelation")) {
+          return Promise.resolve({ records: [{ RelationId: "c3" }], totalSize: 1, done: true });
+        }
+        throw new Error(`Unexpected aggregate query: ${soql}`);
+      }),
+      queryMore: vi.fn(),
+    };
+
+    const jobId = startAudienceMetricsJob({
+      userId: "user-account-overview",
+      client: client as never,
+      contactSoql: "SELECT Id, AccountId FROM Contact WHERE AccountId IN ('a1','a2') ORDER BY Id",
+      lookbackDays: 90,
+      totalContacts: 3,
+      includeAccountBreakdown: true,
+    });
+
+    let job = getAudienceMetricsJob(jobId, "user-account-overview");
+    for (let attempt = 0; attempt < 50 && job?.status !== "completed" && job?.status !== "failed"; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      job = getAudienceMetricsJob(jobId, "user-account-overview");
+    }
+
+    expect(job?.status, job?.error ?? "Account overview metrics did not complete").toBe("completed");
+    expect(job?.summary?.byAccount).toEqual({
+      a1: { totalContacts: 2, engagedContacts: 2, notEngagedContacts: 0 },
+      a2: { totalContacts: 1, engagedContacts: 1, notEngagedContacts: 0 },
+    });
+    expect(job?.summary?.engaged).toBe(3);
+    expect(job?.summary?.notEngaged).toBe(0);
+  });
+
   it("does not expose a metrics job to another Salesforce user", () => {
     const client = {
       query: vi.fn().mockResolvedValue({ records: [], totalSize: 0, done: true }),
