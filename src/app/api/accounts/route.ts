@@ -4,7 +4,7 @@ import { apiUser } from "@/lib/auth/api-user";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { SalesforceClient } from "@/lib/salesforce/client";
 import { prepareContactSearch, mapContactSearchRecords, type ContactSearchRecord } from "@/lib/salesforce/accounts";
-import { createContactSearchCursor, readContactSearchCursor } from "@/lib/salesforce/contact-search-cursor";
+import { createContactSearchCursor, readContactSearchCursor, type ContactSearchPage } from "@/lib/salesforce/contact-search-cursor";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
 import { log } from "@/lib/logger";
 
@@ -25,9 +25,17 @@ export async function GET(request: NextRequest) {
   if (auth.response || !auth.user) return auth.response;
 
   try {
+    const lookbackParsed = z.coerce.number().int().min(1).max(730).safeParse(
+      request.nextUrl.searchParams.get("lookbackDays") ?? "90",
+    );
+    if (!lookbackParsed.success) {
+      return NextResponse.json({ error: "Invalid engagement lookback." }, { status: 400 });
+    }
+    const lookbackDays = lookbackParsed.data;
+
     const client = await SalesforceClient.forUser(auth.user.id);
     const cursorId = request.nextUrl.searchParams.get("cursor");
-    let page;
+    let page: ContactSearchPage<ContactSearchRecord>;
     let warnings: string[] = [];
     let fields: Awaited<ReturnType<typeof prepareContactSearch>>["fields"];
 
@@ -54,7 +62,7 @@ export async function GET(request: NextRequest) {
       const filters = campaignFilterSchema.parse({
         team: parsed.data.team,
         campaignType: parsed.data.campaignType,
-        lookbackDays: parsed.data.lookbackDays,
+        lookbackDays,
         regions: parsed.data.region,
         industries: parsed.data.industry,
       });
@@ -67,7 +75,7 @@ export async function GET(request: NextRequest) {
 
     const mapped = mapContactSearchRecords(page.records, fields);
     const contactIds = mapped.contacts.map((contact) => String(contact.id));
-    const engagement = await calculateEngagement(client, contactIds, 90);
+    const engagement = await calculateEngagement(client, contactIds, lookbackDays);
     const contacts = mapped.contacts.map((contact) => {
       const activity = engagement[String(contact.id)];
       return {
