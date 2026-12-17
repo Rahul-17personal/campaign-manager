@@ -101,8 +101,6 @@ type SavedCampaignInfo = {
 type CampaignMetadata = {
   objectCreateable: boolean;
   campaignOwner: string;
-  campaignOwnerId: string;
-  campaignOwners: Array<{ id: string; name: string }>;
   fields: Record<string, {
     label: string;
     available: boolean;
@@ -116,7 +114,6 @@ type CampaignMetadata = {
 type CampaignDetailsState = {
   type: string;
   status: string;
-  ownerId: string;
   isActive: boolean;
   startDate: string;
   endDate: string;
@@ -133,7 +130,6 @@ type CampaignDetailsState = {
 const initialCampaignDetails: CampaignDetailsState = {
   type: "",
   status: "",
-  ownerId: "",
   isActive: true,
   startDate: "",
   endDate: "",
@@ -304,7 +300,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           setCampaignDetails((previous) => ({
             ...previous,
             status: previous.status || (statusOptions.find((option) => option.value === "Planned")?.value ?? statusOptions[0]?.value ?? ""),
-            ownerId: previous.ownerId || metadata.campaignOwnerId,
             currencyIsoCode: previous.currencyIsoCode || (currencyOptions.length === 1 ? currencyOptions[0].value : ""),
           }));
         }
@@ -831,7 +826,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           campaignDetails: {
             type: campaignDetails.type,
             status: campaignDetails.status,
-            ownerId: campaignMetadata?.fields.OwnerId?.available && campaignDetails.ownerId && campaignDetails.ownerId !== campaignMetadata.campaignOwnerId ? campaignDetails.ownerId : undefined,
             isActive: campaignDetails.isActive,
             startDate: campaignDetails.startDate || undefined,
             endDate: campaignDetails.endDate || undefined,
@@ -1278,21 +1272,11 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   />
                   <span><strong>Active</strong><small>Campaign is active in Salesforce</small></span>
                 </label>
-                {campaignMetadata?.fields.OwnerId?.available ? (
-                  <label className="field">
-                    <span>Campaign Owner</span>
-                    <select value={campaignDetails.ownerId} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, ownerId: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
-                      {campaignMetadata.campaignOwners.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
-                    </select>
-                    <small>Defaults to the connected Salesforce user.</small>
-                  </label>
-                ) : (
-                  <div className="campaign-owner-field">
-                    <span>Campaign Owner</span>
-                    <strong>{campaignMetadata?.campaignOwner || username}</strong>
-                    <small>Defaults to the connected Salesforce user</small>
-                  </div>
-                )}
+                <div className="campaign-owner-field locked">
+                  <span>Campaign Owner</span>
+                  <strong>{campaignMetadata?.campaignOwner || username}</strong>
+                  <small><Check size={11} /> Assigned to the logged-in Salesforce user</small>
+                </div>
                 {campaignMetadata?.fields.StartDate?.available && (
                   <label className="field">
                     <span>Start Date</span>
