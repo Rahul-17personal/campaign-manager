@@ -88,8 +88,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const fromTime = new Date(Date.parse(createAttemptAt) - 2 * 60 * 1000).toISOString();
       const throughTime = new Date(Date.parse(createAttemptAt) + 10 * 60 * 1000).toISOString();
-      const campaignOwnerId = typeof campaign.salesforceFields.OwnerId === "string"
-        ? campaign.salesforceFields.OwnerId
+      const campaignFieldValues = campaign.salesforceFields ?? {};
+      const campaignOwnerId = typeof campaignFieldValues.OwnerId === "string"
+        ? campaignFieldValues.OwnerId
         : auth.user.salesforceUserId;
       const existingCampaign = await client.query<SfRecord>(
         "SELECT Id FROM Campaign WHERE Name = " + soqlLiteral(campaign.name)
@@ -109,7 +110,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         const describe = await client.describeObject("Campaign");
         const values: Record<string, unknown> = {
           Name: campaign.name,
-          ...campaign.salesforceFields,
+          ...campaignFieldValues,
         };
         if (!values.OwnerId && describe.fields.some((field) => field.name === "OwnerId" && field.createable)) {
           values.OwnerId = auth.user.salesforceUserId;
