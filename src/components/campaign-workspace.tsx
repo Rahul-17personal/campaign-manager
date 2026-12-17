@@ -1362,6 +1362,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 </div>
               )}
               <div className="campaign-save-actions">
+                {!emailEligibility?.verificationAvailable && !savedCampaign && (
+                  <small className="campaign-save-help">Run Check email eligibility and confirm that all selected Contacts pass before saving.</small>
+                )}
                 {!savedCampaign ? (
                   <button
                     className="primary-button campaign-save-button"
@@ -1384,9 +1387,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   </button>
                 )}
               </div>
-              {!emailEligibility?.verificationAvailable && !savedCampaign && (
-                <small className="campaign-save-help">Run Check email eligibility and confirm that all selected Contacts pass before saving.</small>
-              )}
               {savedCampaign && (
                 <div className="campaign-saved-state">
                   <div>
