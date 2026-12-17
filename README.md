@@ -140,6 +140,14 @@ The integration deliberately does not use a shared Salesforce integration user: 
 
 Set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`. The key is read only by server-side code. Claude is asked for the filter schema only; Zod validates the result. The SOQL builder is separate.
 
+## Contact discovery and pagination
+
+Audience discovery runs a Contact query whose Account relationship is filtered by the selected Account industry, region, team, and campaign type criteria. Salesforce's query response `totalSize` is used as the full matching Contact count. The UI loads the first 100 Contacts, then uses Salesforce query-locator continuation to load additional 100-contact pages without relying on SOQL `OFFSET` (which is limited for deep pagination).
+
+Engagement counts are calculated for Contacts loaded into the current browser session; the metric notes distinguish the full matching count from activity totals among loaded Contacts. Searching in the table filters the Contacts currently loaded into the browser.
+
+For this development version, query cursor state is kept in the running Node.js process and expires after 12 minutes. It is tied to the authenticated Salesforce user. This works for local development but must be moved to a shared cursor/session store (for example Redis) before a multi-instance or serverless AWS deployment.
+
 ## Tests
 
 Run:
