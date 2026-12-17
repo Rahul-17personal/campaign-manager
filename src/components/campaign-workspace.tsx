@@ -16,7 +16,12 @@ type Contact = {
 };
 type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
 type SearchResponse = {
-  accounts: Account[]; contacts: Contact[]; totalSize: number; nextOffset: number | null; warnings?: string[];
+  accounts: Account[];
+  contacts: Contact[];
+  totalSize: number;
+  loadedCount: number;
+  nextCursor: string | null;
+  warnings?: string[];
   summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
 };
 
@@ -30,6 +35,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [prompt, setPrompt] = useState("");
   const [loadingAi, setLoadingAi] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SearchResponse | null>(null);
   const [tab, setTab] = useState("all");
@@ -80,6 +86,63 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       setNotice("Salesforce results loaded using your permissions.");
     } catch (e) { setError(e instanceof Error ? e.message : "Search failed."); }
     finally { setLoading(false); }
+  }
+
+  async function loadMore() {
+    if (!result?.nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        cursor: result.nextCursor,
+        lookbackDays: String(filters.lookbackDays),
+      });
+      const response = await fetch("/api/accounts?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load the next contact page.");
+
+      setResult((previous) => {
+        if (!previous) return data as SearchResponse;
+
+        const contactsById = new Map([...previous.contacts, ...data.contacts].map((contact: Contact) => [contact.id, contact]));
+        const mergedContacts = [...contactsById.values()];
+        const accountsById = new Map<string, Account>();
+
+        for (const account of [...previous.accounts, ...data.accounts] as Account[]) {
+          const existing = accountsById.get(account.id);
+          if (!existing) {
+            accountsById.set(account.id, { ...account, contacts: [...account.contacts] });
+          } else {
+            const accountContacts = new Map([...existing.contacts, ...account.contacts].map((contact) => [contact.id, contact]));
+            existing.contacts = [...accountContacts.values()];
+          }
+        }
+
+        return {
+          ...previous,
+          accounts: [...accountsById.values()],
+          contacts: mergedContacts,
+          loadedCount: mergedContacts.length,
+          nextCursor: data.nextCursor,
+          warnings: [...new Set([...(previous.warnings ?? []), ...(data.warnings ?? [])])],
+          summary: {
+            totalContacts: mergedContacts.length,
+            engaged: mergedContacts.filter((contact) => contact.engaged).length,
+            notEngaged: mergedContacts.filter((contact) => !contact.engaged).length,
+            emailEngaged: mergedContacts.filter((contact) => contact.engagement.emailEngaged).length,
+            callEngaged: mergedContacts.filter((contact) => contact.engagement.callEngaged).length,
+            taskEngaged: mergedContacts.filter((contact) => contact.engagement.taskEngaged).length,
+            excludedFromEmail: mergedContacts.filter((contact) => contact.hasOptedOutOfEmail).length,
+            excludedFromCalling: mergedContacts.filter((contact) => contact.doNotCall).length,
+          },
+        };
+      });
+      setNotice(`Loaded additional contacts. ${Math.min(result.contacts.length + data.contacts.length, result.totalSize).toLocaleString()} of ${result.totalSize.toLocaleString()} loaded.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load more contacts.");
+    } finally {
+      setLoadingMore(false);
+    }
   }
   function toggleContact(id: string) {
     setSelected((prev) => prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]);
@@ -161,15 +224,15 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
         {result && <>
           <section className="metrics-grid">
-            <Metric label="Contacts found" value={result.summary.totalContacts} icon={<Users size={17} />} note={result.totalSize + " accounts in result page"} />
-            <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note="Any activity in lookback" />
-            <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note="No recorded activity" />
+            <Metric label="Matching contacts" value={result.totalSize} icon={<Users size={17} />} note={`${result.contacts.length.toLocaleString()} loaded so far`} />
+            <Metric label="Engaged contacts" value={result.summary.engaged} icon={<Activity size={17} />} note="Among loaded contacts" />
+            <Metric label="Not engaged" value={result.summary.notEngaged} icon={<Users size={17} />} note="Among loaded contacts" />
             <Metric label="Email activity" value={result.summary.emailEngaged} icon={<Mail size={17} />} note="Tasks or EmailMessage" />
             <Metric label="Call activity" value={result.summary.callEngaged} icon={<Phone size={17} />} note="Logged calls" />
             <Metric label="Other tasks" value={result.summary.taskEngaged} icon={<Check size={17} />} note="Tasks excluding email/call" />
           </section>
           <section className="results-card">
-            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts · {result.contacts.length} contacts in this page</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
+            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Accounts & contacts</h2><p>{result.accounts.length} accounts represented · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching contacts loaded</p></div><div className="result-tools"><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={find} title="Refresh"><RefreshCw size={16} /></button></div></div>
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
             <div className="exclusion-note"><span>Excluded from email: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
             <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => setSelected(e.target.checked ? visibleContacts.map(c => c.id) : selected.filter(id => !visibleContacts.some(c => c.id === id)))} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
@@ -179,7 +242,14 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               })}
               {!visibleContacts.length && <tr><td colSpan={7} className="empty-state">No contacts match this view. Try another filter.</td></tr>}
             </tbody></table></div>
-            <div className="table-footer"><span>{visibleContacts.length} contacts shown · {selected.length} selected</span><span>Salesforce records remain permission-scoped to your login.</span></div>
+            <div className="table-footer">
+              <span>{visibleContacts.length} contacts shown · {selected.length} selected</span>
+              <span>Salesforce records remain permission-scoped to your login.</span>
+              {result.nextCursor && <button className="load-more-button" type="button" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                {loadingMore ? "Loading..." : `Load 100 more · ${Math.max(0, result.totalSize - result.contacts.length).toLocaleString()} remaining`}
+              </button>}
+            </div>
           </section>
         </>}
         <footer className="page-footer"><span>Campaign Manager · Discovery workspace</span><span>Salesforce permissions respected · Tokens encrypted at rest</span></footer>
