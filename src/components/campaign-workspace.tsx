@@ -213,6 +213,7 @@ function MultiSelectDropdown({
 }: MultiSelectDropdownProps) {
   const [query, setQuery] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -237,6 +238,23 @@ function MultiSelectDropdown({
   const filteredOptions = options.filter((option) =>
     option.toLowerCase().includes(query.trim().toLowerCase())
   );
+  const selectedFilteredCount = filteredOptions.filter((option) => selected.includes(option)).length;
+  const allFilteredSelected = filteredOptions.length > 0 && selectedFilteredCount === filteredOptions.length;
+  const someFilteredSelected = selectedFilteredCount > 0;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someFilteredSelected && !allFilteredSelected;
+    }
+  }, [someFilteredSelected, allFilteredSelected]);
+
+  function toggleAllFiltered(checked: boolean) {
+    filteredOptions.forEach((option) => {
+      const isSelected = selected.includes(option);
+      if (checked && !isSelected) onToggle(option);
+      if (!checked && isSelected) onToggle(option);
+    });
+  }
 
   const summary = selected.length === 0
     ? placeholder
@@ -267,6 +285,17 @@ function MultiSelectDropdown({
               onChange={(event) => setQuery(event.target.value)}
               placeholder={`Search ${label.toLowerCase()}...`}
             />
+            <label className="multi-select-select-all">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                checked={allFilteredSelected}
+                disabled={filteredOptions.length === 0}
+                onChange={(event) => toggleAllFiltered(event.target.checked)}
+              />
+              <span>Select all shown</span>
+              <small>{selectedFilteredCount}/{filteredOptions.length}</small>
+            </label>
             <div className="multi-select-options">
               {filteredOptions.map((option) => (
                 <label className="multi-select-option" key={option}>
