@@ -247,12 +247,12 @@
 }
 .multi-select-native-checkbox:disabled+.multi-select-checkbox{opacity:.45}
 
-/* Clear second-row hierarchy: contact ranges on the left, sort control on the right. */
+/* Keep all three contact-count ranges grouped on the left and sorting on the far right. */
 .account-filter-grid{
   grid-template-columns:minmax(260px,1.45fr) repeat(3,minmax(185px,1fr));
   grid-template-areas:
     "search state timezone hq"
-    "total engaged notengaged sort";
+    "ranges ranges ranges sort";
   gap:16px 18px;
   align-items:end;
 }
@@ -260,9 +260,14 @@
 .account-filter-grid>.account-state-field{grid-area:state}
 .account-filter-grid>.account-time-zone-field{grid-area:timezone}
 .account-filter-grid>.account-hq-region-field{grid-area:hq}
-.account-filter-grid>.account-range-total{grid-area:total}
-.account-filter-grid>.account-range-engaged{grid-area:engaged}
-.account-filter-grid>.account-range-not-engaged{grid-area:notengaged}
+.account-filter-grid>.account-range-filters-left{
+  grid-area:ranges;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:center;
+  gap:16px;
+  min-width:0;
+}
 .account-filter-grid>.account-sort-field{
   grid-area:sort;
   align-self:end;
@@ -294,27 +299,30 @@
   border-color:#819cf4;
   box-shadow:0 0 0 3px #315eea12;
 }
-.account-filter-grid>.account-range-filter{
+.account-filter-grid .account-range-filter{
   display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(58px,.7fr) minmax(58px,.7fr);
+  grid-template-columns:minmax(0,1fr) minmax(52px,.7fr) minmax(52px,.7fr);
   align-items:center;
   gap:7px;
   min-width:0;
 }
-.account-filter-grid>.account-range-filter>span{
+.account-filter-grid .account-range-filter>span{
   white-space:normal;
   line-height:1.35;
 }
+.account-filter-grid .account-range-filter input{min-width:0}
 @media(max-width:1050px){
   .account-filter-grid{
     grid-template-columns:repeat(2,minmax(0,1fr));
     grid-template-areas:
       "search search"
       "state timezone"
-      "hq sort"
-      "total engaged"
-      "notengaged notengaged";
+      "hq hq"
+      "ranges ranges"
+      "sort sort";
   }
+  .account-filter-grid>.account-range-filters-left{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .account-filter-grid>.account-sort-field{justify-self:end;width:min(100%,320px)}
 }
 @media(max-width:620px){
   .account-filter-grid{
@@ -324,9 +332,9 @@
       "state"
       "timezone"
       "hq"
-      "sort"
-      "total"
-      "engaged"
-      "notengaged";
+      "ranges"
+      "sort";
   }
+  .account-filter-grid>.account-range-filters-left{grid-template-columns:minmax(0,1fr)}
+  .account-filter-grid>.account-sort-field{justify-self:stretch;width:100%}
 }
