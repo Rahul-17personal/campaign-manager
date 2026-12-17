@@ -306,7 +306,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     };
   }, [accountOverview?.metricsJobId]);
 
-  function toggleValue(key: "regions" | "industries" | "industryGroups", value: string) {
+  function toggleValue(key: "industries" | "industryGroups", value: string) {
     setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
   }
   async function parsePrompt() {
