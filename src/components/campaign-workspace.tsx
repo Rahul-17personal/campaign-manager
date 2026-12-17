@@ -15,7 +15,7 @@ type Contact = {
 };
 type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
 type SearchResponse = {
-  accounts: Account[]; contacts: Contact[]; totalSize: number; nextOffset: number | null;
+  accounts: Account[]; contacts: Contact[]; totalSize: number; nextOffset: number | null; warnings?: string[];
   summary: { totalContacts: number; engaged: number; notEngaged: number; emailEngaged: number; callEngaged: number; taskEngaged: number; excludedFromEmail: number; excludedFromCalling: number };
 };
 
@@ -126,6 +126,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
         {error && <div className="alert error"><X size={16} />{error}</div>}
         {notice && <div className="alert success"><Check size={16} />{notice}</div>}
+        {result?.warnings?.map((warning) => <div className="alert warning" key={warning}><CircleHelp size={16} />{warning}</div>)}
 
         {result && <>
           <section className="metrics-grid">
