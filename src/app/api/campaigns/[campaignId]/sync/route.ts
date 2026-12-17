@@ -88,9 +88,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
       const fromTime = new Date(Date.parse(createAttemptAt) - 2 * 60 * 1000).toISOString();
       const throughTime = new Date(Date.parse(createAttemptAt) + 10 * 60 * 1000).toISOString();
+      const campaignOwnerId = typeof campaign.salesforceFields.OwnerId === "string"
+        ? campaign.salesforceFields.OwnerId
+        : auth.user.salesforceUserId;
       const existingCampaign = await client.query<SfRecord>(
         "SELECT Id FROM Campaign WHERE Name = " + soqlLiteral(campaign.name)
-          + " AND OwnerId = " + soqlLiteral(auth.user.salesforceUserId)
+          + " AND OwnerId = " + soqlLiteral(campaignOwnerId)
           + " AND CreatedDate >= " + fromTime
           + " AND CreatedDate <= " + throughTime
           + " ORDER BY CreatedDate DESC LIMIT 2",
