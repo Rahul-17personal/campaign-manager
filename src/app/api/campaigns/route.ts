@@ -4,6 +4,7 @@ import { apiUser } from "@/lib/auth/api-user";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-selection";
+import { buildSalesforceCampaignFields, campaignDetailsSchema } from "@/lib/campaigns/campaign-fields";
 import { createLocalCampaign, listLocalCampaigns } from "@/lib/campaigns/storage";
 import { SalesforceClient } from "@/lib/salesforce/client";
 import { log } from "@/lib/logger";
@@ -15,6 +16,7 @@ const createSchema = z.object({
   contactIds: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).min(1).max(MAX_CAMPAIGN_CONTACTS),
   lookbackDays: z.number().int().min(1).max(730).default(90),
   filters: z.unknown().optional(),
+  campaignDetails: z.unknown(),
 }).superRefine((value, context) => {
   if (new Set(value.contactIds).size !== value.contactIds.length) {
     context.addIssue({ code: "custom", message: "Duplicate Contact IDs are not allowed.", path: ["contactIds"] });
@@ -67,6 +69,10 @@ export async function POST(request: NextRequest) {
 
   try {
     const { name, contactIds, lookbackDays } = parsed.data;
+    const campaignDetailsResult = campaignDetailsSchema.safeParse(parsed.data.campaignDetails);
+    if (!campaignDetailsResult.success) {
+      return NextResponse.json({ error: "Campaign details are invalid.", issues: campaignDetailsResult.error.issues }, { status: 400 });
+    }
     const filtersResult = campaignFilterSchema.safeParse(parsed.data.filters ?? { lookbackDays });
     if (!filtersResult.success) {
       return NextResponse.json({ error: "Campaign filters are invalid.", issues: filtersResult.error.issues }, { status: 400 });
@@ -74,6 +80,7 @@ export async function POST(request: NextRequest) {
     const filters = { ...filtersResult.data, lookbackDays };
 
     const client = await SalesforceClient.forUser(auth.user.id);
+    const salesforceFields = await buildSalesforceCampaignFields(client, campaignDetailsResult.data);
     const validation = await validateEmailCampaignSelection(client, contactIds, lookbackDays);
     if (validation.excluded.length || validation.eligibleContacts.length !== contactIds.length) {
       return NextResponse.json({
@@ -95,6 +102,7 @@ export async function POST(request: NextRequest) {
       states: filters.states,
       timeZones: filters.timeZones,
       hqRegions: filters.hqRegions,
+      salesforceFields,
       filters: {
         team: filters.team,
         campaignType: filters.campaignType,
