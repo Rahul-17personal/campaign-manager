@@ -709,6 +709,81 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     }
   }
 
+  async function saveCampaign() {
+    if (!campaignName.trim()) {
+      setNotice("Enter a campaign name before saving.");
+      return;
+    }
+    if (!selected.length || selected.length > MAX_CAMPAIGN_CONTACTS) {
+      setNotice(`Select between 1 and ${MAX_CAMPAIGN_CONTACTS} Contacts for this batch.`);
+      return;
+    }
+    if (!emailEligibility?.verificationAvailable || emailEligibility.eligibleIds.length !== selected.length) {
+      setNotice("Run Check email eligibility again before saving this campaign.");
+      return;
+    }
+
+    setSavingCampaign(true);
+    setError("");
+    setCampaignSyncResult(null);
+    try {
+      const response = await fetch("/api/campaigns", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: campaignName.trim(),
+          contactIds: selected,
+          lookbackDays: filters.lookbackDays,
+          filters: {
+            team: filters.team,
+            campaignType: filters.campaignType,
+            countries: filters.countries,
+            states: accountListFilters.states,
+            timeZones: accountListFilters.timeZones,
+            hqRegions: accountListFilters.hqRegions,
+            industries: filters.industries,
+            lookbackDays: filters.lookbackDays,
+          },
+        }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Campaign could not be saved.");
+      setSavedCampaign(data.campaign as SavedCampaignInfo);
+      setNotice(data.message || "Campaign saved. It is ready to sync to Salesforce.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Campaign could not be saved.");
+    } finally {
+      setSavingCampaign(false);
+    }
+  }
+
+  async function syncSavedCampaign() {
+    if (!savedCampaign || syncingCampaign) return;
+    setSyncingCampaign(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/campaigns/${encodeURIComponent(savedCampaign.id)}/sync`, {
+        method: "POST",
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Salesforce Campaign sync failed.");
+      const result = data as CampaignSyncResult;
+      setCampaignSyncResult(result);
+      setSavedCampaign((previous) => previous ? {
+        ...previous,
+        salesforceCampaignId: result.salesforceCampaignId,
+        salesforceSyncStatus: result.syncStatus,
+      } : previous);
+      setNotice(result.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Salesforce Campaign sync failed.");
+    } finally {
+      setSyncingCampaign(false);
+    }
+  }
+
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/");
