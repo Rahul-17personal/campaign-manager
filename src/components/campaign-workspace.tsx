@@ -98,6 +98,47 @@ type SavedCampaignInfo = {
   salesforceCampaignId?: string | null;
   contactCount: number;
 };
+type CampaignMetadata = {
+  objectCreateable: boolean;
+  campaignOwner: string;
+  fields: Record<string, {
+    label: string;
+    available: boolean;
+    type: string | null;
+    required: boolean;
+    picklistValues: Array<{ label: string; value: string }>;
+  }>;
+  parentCampaigns: Array<{ id: string; name: string }>;
+};
+type CampaignDetailsState = {
+  type: string;
+  status: string;
+  isActive: boolean;
+  startDate: string;
+  endDate: string;
+  description: string;
+  parentId: string;
+  currencyIsoCode: string;
+  budgetedCost: string;
+  actualCost: string;
+  expectedResponse: string;
+  expectedRevenue: string;
+};
+const initialCampaignDetails: CampaignDetailsState = {
+  type: "",
+  status: "",
+  isActive: true,
+  startDate: "",
+  endDate: "",
+  description: "",
+  parentId: "",
+  currencyIsoCode: "",
+  budgetedCost: "",
+  actualCost: "",
+  expectedResponse: "",
+  expectedRevenue: "",
+};
+
 type CampaignSyncResult = {
   salesforceCampaignId: string;
   syncStatus: "COMPLETED" | "PARTIAL" | "FAILED";
@@ -171,6 +212,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [emailEligibility, setEmailEligibility] = useState<EligibilityResponse | null>(null);
   const [callEligibility, setCallEligibility] = useState<EligibilityResponse | null>(null);
   const [campaignName, setCampaignName] = useState("");
+  const [campaignDetails, setCampaignDetails] = useState<CampaignDetailsState>(initialCampaignDetails);
+  const [campaignMetadata, setCampaignMetadata] = useState<CampaignMetadata | null>(null);
+  const [campaignMetadataLoading, setCampaignMetadataLoading] = useState(true);
+  const [campaignMetadataError, setCampaignMetadataError] = useState("");
   const [savingCampaign, setSavingCampaign] = useState(false);
   const [savedCampaign, setSavedCampaign] = useState<SavedCampaignInfo | null>(null);
   const [syncingCampaign, setSyncingCampaign] = useState(false);
@@ -232,6 +277,36 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       return bValue - aValue || a.name.localeCompare(b.name);
     });
   }, [accountOverview?.accounts, accountListFilters]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCampaignMetadata() {
+      setCampaignMetadataLoading(true);
+      setCampaignMetadataError("");
+      try {
+        const response = await fetch("/api/campaigns/metadata", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load Salesforce Campaign fields.");
+        if (!cancelled) {
+          const metadata = data as CampaignMetadata;
+          setCampaignMetadata(metadata);
+          const statusOptions = metadata.fields.Status?.picklistValues ?? [];
+          const currencyOptions = metadata.fields.CurrencyIsoCode?.picklistValues ?? [];
+          setCampaignDetails((previous) => ({
+            ...previous,
+            status: previous.status || (statusOptions.find((option) => option.value === "Planned")?.value ?? statusOptions[0]?.value ?? ""),
+            currencyIsoCode: previous.currencyIsoCode || (currencyOptions.length === 1 ? currencyOptions[0].value : ""),
+          }));
+        }
+      } catch (error) {
+        if (!cancelled) setCampaignMetadataError(error instanceof Error ? error.message : "Could not load Salesforce Campaign fields.");
+      } finally {
+        if (!cancelled) setCampaignMetadataLoading(false);
+      }
+    }
+    void loadCampaignMetadata();
+    return () => { cancelled = true; };
+  }, []);
 
   const countrySelectionKey = [...filters.countries].sort().join("\u001f");
 
