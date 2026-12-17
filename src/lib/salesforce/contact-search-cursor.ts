@@ -10,6 +10,7 @@ type SearchCursor<T extends SfRecord> = {
   done: boolean;
   expiresAt: number;
   pageSize: number;
+  scope: string;
 };
 
 type CursorGlobal = typeof globalThis & {
@@ -40,6 +41,7 @@ async function takePage<T extends SfRecord>(
   client: SalesforceClient,
   cursorId: string,
   userId: string,
+  scope = "contacts",
 ): Promise<ContactSearchPage<T>> {
   cleanupExpired();
   const entry = cursors.get(cursorId);
@@ -48,6 +50,7 @@ async function takePage<T extends SfRecord>(
     throw new Error("SEARCH_CURSOR_EXPIRED");
   }
   if (entry.userId !== userId) throw new Error("SEARCH_CURSOR_FORBIDDEN");
+  if (entry.scope !== scope) throw new Error("SEARCH_CURSOR_SCOPE_MISMATCH");
 
   const output: T[] = [];
   while (output.length < entry.pageSize) {
@@ -81,6 +84,7 @@ export async function createContactSearchCursor<T extends SfRecord>(
   firstPage: SalesforceQueryResponse<T>,
   client: SalesforceClient,
   pageSize = PAGE_SIZE,
+  scope = "contacts",
 ): Promise<ContactSearchPage<T>> {
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 2000) {
     throw new Error("Invalid Salesforce cursor page size.");
@@ -96,6 +100,7 @@ export async function createContactSearchCursor<T extends SfRecord>(
     done: firstPage.done,
     expiresAt: Date.now() + CURSOR_TTL_MS,
     pageSize,
+    scope,
   });
   return takePage<T>(client, cursorId, userId);
 }
@@ -104,6 +109,9 @@ export async function readContactSearchCursor<T extends SfRecord>(
   cursorId: string,
   userId: string,
   client: SalesforceClient,
+  scope = "contacts",
 ): Promise<ContactSearchPage<T>> {
-  return takePage<T>(client, cursorId, userId);
+  const entry = cursors.get(cursorId);
+  if (entry && entry.scope !== scope) throw new Error("SEARCH_CURSOR_SCOPE_MISMATCH");
+  return takePage<T>(client, cursorId, userId, scope);
 }
