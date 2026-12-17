@@ -3,9 +3,9 @@ import { z } from "zod";
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   APP_URL: z.string().url().default("http://localhost:3000"),
-  AUTH_SESSION_SECRET: z.string().min(32),
-  TOKEN_ENCRYPTION_KEY: z.string().min(32),
-  DATABASE_URL: z.string().min(1),
+  AUTH_SESSION_SECRET: z.string().default(""),
+  TOKEN_ENCRYPTION_KEY: z.string().default(""),
+  DATABASE_URL: z.string().default(""),
   APP_TIMEZONE: z.string().default("Asia/Kolkata"),
   SALESFORCE_CLIENT_ID: z.string().optional().default(""),
   SALESFORCE_CLIENT_SECRET: z.string().optional().default(""),
