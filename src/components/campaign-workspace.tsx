@@ -1110,6 +1110,70 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
               </div>
             )}
+            <div className="campaign-save-card">
+              <div className="campaign-save-heading">
+                <div>
+                  <div className="section-kicker"><Building2 size={14} /> PHASE 02 · SAVE CAMPAIGN</div>
+                  <h3>Save this audience as an email campaign</h3>
+                  <p>Each personalized email batch is limited to {MAX_CAMPAIGN_CONTACTS} eligible Contacts.</p>
+                </div>
+                <span className="campaign-batch-count">{selected.length} / {MAX_CAMPAIGN_CONTACTS}</span>
+              </div>
+              <div className="campaign-save-controls">
+                <label className="field">
+                  <span>Campaign name</span>
+                  <input
+                    value={campaignName}
+                    onChange={(event) => { setCampaignName(event.target.value); setSavedCampaign(null); setCampaignSyncResult(null); }}
+                    maxLength={80}
+                    placeholder="e.g. India fintech outreach · December"
+                    disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}
+                  />
+                </label>
+                {!savedCampaign ? (
+                  <button
+                    className="primary-button campaign-save-button"
+                    type="button"
+                    onClick={saveCampaign}
+                    disabled={savingCampaign || syncingCampaign || !campaignName.trim() || selected.length === 0 || selected.length > MAX_CAMPAIGN_CONTACTS || !emailEligibility?.verificationAvailable || emailEligibility.eligibleIds.length !== selected.length}
+                  >
+                    {savingCampaign ? <RefreshCw size={15} className="spin" /> : <Check size={15} />}
+                    {savingCampaign ? "Saving campaign..." : "Save campaign"}
+                  </button>
+                ) : (
+                  <button
+                    className="primary-button campaign-save-button"
+                    type="button"
+                    onClick={syncSavedCampaign}
+                    disabled={syncingCampaign || savedCampaign.salesforceSyncStatus === "IN_PROGRESS"}
+                  >
+                    {syncingCampaign ? <RefreshCw size={15} className="spin" /> : <ArrowRight size={15} />}
+                    {syncingCampaign ? "Syncing to Salesforce..." : savedCampaign.salesforceSyncStatus === "COMPLETED" ? "Sync again" : "Sync to Salesforce"}
+                  </button>
+                )}
+              </div>
+              {!emailEligibility?.verificationAvailable && !savedCampaign && (
+                <small className="campaign-save-help">Run Check email eligibility and confirm that all selected Contacts pass before saving.</small>
+              )}
+              {savedCampaign && (
+                <div className="campaign-saved-state">
+                  <div>
+                    <strong>{savedCampaign.name}</strong>
+                    <small>{savedCampaign.contactCount} Contacts saved · Campaign ID {savedCampaign.id}</small>
+                  </div>
+                  <span className={savedCampaign.salesforceSyncStatus === "COMPLETED" ? "campaign-sync-badge synced" : "campaign-sync-badge"}>
+                    {savedCampaign.salesforceSyncStatus.replaceAll("_", " ")}
+                  </span>
+                </div>
+              )}
+              {campaignSyncResult && (
+                <div className={campaignSyncResult.failedCount ? "campaign-sync-result partial" : "campaign-sync-result"}>
+                  <strong>{campaignSyncResult.message}</strong>
+                  <span>{campaignSyncResult.syncedCount} synced · {campaignSyncResult.failedCount} failed · {campaignSyncResult.alreadyPresentCount} already existed in Salesforce</span>
+                  <small>Salesforce Campaign ID: {campaignSyncResult.salesforceCampaignId}</small>
+                </div>
+              )}
+            </div>
           </section>
           <section className="results-card">
             <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools"><button className="text-button" type="button" onClick={backToAccounts}>← Change Accounts</button><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button></div></div>
