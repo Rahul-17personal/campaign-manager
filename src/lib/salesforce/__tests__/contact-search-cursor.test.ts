@@ -29,12 +29,16 @@ describe("Salesforce contact search cursor", () => {
     expect(first.nextCursor).toBeTruthy();
 
     const second = await readContactSearchCursor(first.nextCursor!, "user-1", client as never);
-    expect(second.records).toHaveLength(50);
+    expect(second.records).toHaveLength(100);
+    expect(second.records[0].Id).toBe("C100");
+    expect(second.records[99].Id).toBe("C199");
     expect(second.nextCursor).toBeTruthy();
-    expect(client.queryMore).not.toHaveBeenCalled();
+    expect(client.queryMore).toHaveBeenCalledTimes(1);
 
     const third = await readContactSearchCursor(second.nextCursor!, "user-1", client as never);
-    expect(third.records).toHaveLength(100);
+    expect(third.records).toHaveLength(50);
+    expect(third.records[0].Id).toBe("C200");
+    expect(third.records[49].Id).toBe("C249");
     expect(third.nextCursor).toBeNull();
     expect(client.queryMore).toHaveBeenCalledTimes(1);
   });
