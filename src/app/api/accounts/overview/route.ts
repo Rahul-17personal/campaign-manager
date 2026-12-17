@@ -5,8 +5,7 @@ import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { buildAccountFilterWhere } from "@/lib/salesforce/accounts";
 import { createContactSearchCursor, readContactSearchCursor, type ContactSearchPage } from "@/lib/salesforce/contact-search-cursor";
-import { startAudienceMetricsJob } from "@/lib/salesforce/audience-metrics";
-import { soqlIn } from "@/lib/salesforce/field-map";
+import { getAudienceMetricsJob, startAudienceMetricsJob } from "@/lib/salesforce/audience-metrics";
 import { sfFields } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
 
@@ -51,11 +50,31 @@ export async function GET(request: NextRequest) {
     const lookbackDays = parsed.data.lookbackDays;
     const client = await SalesforceClient.forUser(auth.user.id);
     const cursorId = request.nextUrl.searchParams.get("cursor");
+    const a = sfFields.account;
     let page: ContactSearchPage<AccountListRecord>;
     let warnings: string[] = [];
+    let metricsJobId: string;
+    let metricsStatus: "queued" | "running" | "completed" | "failed";
+    let metricsProcessed: number;
+    let metricsTotal: number;
+    let metricsSummary = null as ReturnType<typeof getAudienceMetricsJob> extends infer T ? (T extends { summary: infer S } ? S : null) : null;
+    let metricsError: string | undefined;
 
     if (cursorId) {
       page = await readContactSearchCursor<AccountListRecord>(cursorId, auth.user.id, client, "accounts");
+      metricsJobId = request.nextUrl.searchParams.get("metricsJobId") ?? "";
+      if (!/^[0-9a-f-]{36}$/i.test(metricsJobId)) {
+        return NextResponse.json({ error: "The Account analytics session is missing. Run Find accounts again." }, { status: 400 });
+      }
+      const existingJob = getAudienceMetricsJob(metricsJobId, auth.user.id);
+      if (!existingJob) {
+        return NextResponse.json({ error: "The Account analytics session expired. Run Find accounts again." }, { status: 410 });
+      }
+      metricsStatus = existingJob.status;
+      metricsProcessed = existingJob.processedContacts;
+      metricsTotal = existingJob.totalContacts;
+      metricsSummary = existingJob.summary;
+      metricsError = existingJob.error;
     } else {
       const filters = campaignFilterSchema.parse({
         team: parsed.data.team,
@@ -65,7 +84,6 @@ export async function GET(request: NextRequest) {
         industries: parsed.data.industry,
       });
       const where = buildAccountFilterWhere(filters, warnings);
-      const a = sfFields.account;
       const select = [...new Set([
         "Id",
         "Name",
@@ -73,51 +91,59 @@ export async function GET(request: NextRequest) {
         safeField(a.region),
         safeField(a.state),
       ])];
-      const soql = `SELECT ${select.join(", ")} FROM Account${where ? ` WHERE ${where}` : ""} ORDER BY Name`;
-      const firstPage = await client.query<AccountListRecord>(soql);
+      const accountSoql = `SELECT ${select.join(", ")} FROM Account${where ? ` WHERE ${where}` : ""} ORDER BY Name`;
+      const firstPage = await client.query<AccountListRecord>(accountSoql);
       page = await createContactSearchCursor(auth.user.id, firstPage, client, ACCOUNT_PAGE_SIZE, "accounts");
+
+      // The cards and per-Account counts must cover every Account matching the
+      // search, not just the first 10 rows displayed by the Account table.
+      const contactSoql = `SELECT Id, AccountId FROM Contact
+        WHERE AccountId IN (SELECT Id FROM Account${where ? ` WHERE ${where}` : ""})
+        ORDER BY Id`;
+      const contactCount = await client.queryAggregate<{ totalContacts: number }>(
+        `SELECT COUNT(Id) totalContacts FROM Contact
+          WHERE AccountId IN (SELECT Id FROM Account${where ? ` WHERE ${where}` : ""})`,
+      );
+      metricsTotal = Number(contactCount.records[0]?.totalContacts ?? 0);
+      metricsJobId = startAudienceMetricsJob({
+        userId: auth.user.id,
+        client,
+        contactSoql,
+        lookbackDays,
+        totalContacts: metricsTotal,
+        includeAccountBreakdown: true,
+      });
+      metricsStatus = metricsTotal === 0 ? "queued" : "running";
+      metricsProcessed = 0;
+      metricsSummary = null;
     }
 
-    const accountIds = page.records.map((account) => account.Id);
-    const contactSoql = accountIds.length
-      ? `SELECT Id, AccountId FROM Contact WHERE AccountId IN ${soqlIn(accountIds)} ORDER BY Id`
-      : "SELECT Id, AccountId FROM Contact WHERE Id = null ORDER BY Id";
-    const contactCount = accountIds.length
-      ? await client.queryAggregate<{ totalContacts: number }>(
-          `SELECT COUNT(Id) totalContacts FROM Contact WHERE AccountId IN ${soqlIn(accountIds)}`,
-        )
-      : { records: [{ totalContacts: 0 }] };
-    const totalContacts = Number(contactCount.records[0]?.totalContacts ?? 0);
-
-    const metricsJobId = startAudienceMetricsJob({
-      userId: auth.user.id,
-      client,
-      contactSoql,
-      lookbackDays,
-      totalContacts,
-      includeAccountBreakdown: true,
+    const byAccount = metricsSummary?.byAccount ?? {};
+    const accounts = page.records.map((record) => {
+      const metric = byAccount[record.Id];
+      const complete = metricsStatus === "completed";
+      return {
+        id: record.Id,
+        name: String(record.Name ?? ""),
+        industry: String(record[a.industry] ?? ""),
+        region: String(record[a.region] ?? ""),
+        state: String(record[a.state] ?? ""),
+        totalContacts: metric?.totalContacts ?? (complete ? 0 : null),
+        engagedContacts: metric?.engagedContacts ?? (complete ? 0 : null),
+        notEngagedContacts: metric?.notEngagedContacts ?? (complete ? 0 : null),
+      };
     });
-
-    const a = sfFields.account;
-    const accounts = page.records.map((record) => ({
-      id: record.Id,
-      name: String(record.Name ?? ""),
-      industry: String(record[a.industry] ?? ""),
-      region: String(record[a.region] ?? ""),
-      state: String(record[a.state] ?? ""),
-      totalContacts: null as number | null,
-      engagedContacts: null as number | null,
-      notEngagedContacts: null as number | null,
-    }));
 
     return NextResponse.json({
       accounts,
       totalAccounts: page.totalSize,
       nextCursor: page.nextCursor,
       metricsJobId,
-      metricsStatus: "queued",
-      metricsProcessed: 0,
-      metricsTotal: totalContacts,
+      metricsStatus,
+      metricsProcessed,
+      metricsTotal,
+      metricsSummary,
+      ...(metricsError ? { metricsError } : {}),
       warnings,
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
