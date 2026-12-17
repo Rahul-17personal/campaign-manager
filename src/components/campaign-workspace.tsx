@@ -517,9 +517,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   {loadingAccountMore ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
                   {loadingAccountMore ? "Loading..." : accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? "Calculating current Accounts..." : "Load 10 more Accounts"}
                 </button>}
-                <button className="primary-button" type="button" onClick={nextToContacts} disabled={!selectedAccountIds.length || loadingNext}>
+                <button className="primary-button" type="button" onClick={nextToContacts} disabled={!selectedAccountIds.length || loadingNext || accountOverview.metricsStatus !== "completed"}>
                   {loadingNext ? <RefreshCw size={15} className="spin" /> : <Users size={15} />}
-                  {loadingNext ? "Loading contacts..." : `Next · ${selectedAccountIds.length} Accounts`}
+                  {loadingNext ? "Loading contacts..." : accountOverview.metricsStatus !== "completed" ? "Calculating Account metrics..." : `Next · ${selectedAccountIds.length} Accounts`}
                   <ArrowRight size={15} />
                 </button>
               </div>
