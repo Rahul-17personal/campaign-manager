@@ -2,7 +2,7 @@ import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { soqlIn } from "@/lib/salesforce/field-map";
 
 type TaskRecord = SfRecord & {
-  WhoId?: string; TaskSubtype?: string; Type?: string; ActivityDate?: string; CreatedDate?: string;
+  WhoId?: string; TaskSubtype?: string; ActivityDate?: string; CreatedDate?: string;
 };
 type EmailMessageRecord = SfRecord & {
   Id: string; CreatedDate?: string; MessageDate?: string;
@@ -38,7 +38,7 @@ export async function calculateEngagement(client: SalesforceClient, contactIds: 
   // Activity relations identify which Contact participated in each enhanced EmailMessage.
   const [tasks, relations] = await Promise.all([
     client.queryAllPages<TaskRecord>(
-      `SELECT Id, WhoId, TaskSubtype, Type, ActivityDate, CreatedDate
+      `SELECT Id, WhoId, TaskSubtype, ActivityDate, CreatedDate
        FROM Task WHERE WhoId IN ${ids} AND CreatedDate >= ${since}
        ORDER BY CreatedDate DESC LIMIT 10000`, 10000),
     client.queryAllPages<EmailRelationRecord>(
@@ -51,12 +51,13 @@ export async function calculateEngagement(client: SalesforceClient, contactIds: 
     const item = result[task.WhoId];
     const date = task.ActivityDate || task.CreatedDate;
     const subtype = (task.TaskSubtype || "").toLowerCase();
-    const type = (task.Type || "").toLowerCase();
 
-    if (subtype === "call" || type === "call") {
+    // TaskSubtype is the Salesforce activity classification field. Avoid Task.Type:
+    // it is not exposed in every org and is not needed for Call/Email classification.
+    if (subtype === "call") {
       item.callEngaged = true;
       item.lastCallAt = newest(item.lastCallAt, date);
-    } else if (subtype === "email" || type === "email") {
+    } else if (subtype === "email") {
       item.emailEngaged = true;
       item.lastEmailAt = newest(item.lastEmailAt, date);
     } else {
