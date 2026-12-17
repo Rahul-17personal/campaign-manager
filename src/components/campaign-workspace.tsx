@@ -38,7 +38,7 @@ const initialAccountListFilters: AccountListFilters = {
   minContacts: "", maxContacts: "",
   minEngaged: "", maxEngaged: "",
   minNotEngaged: "", maxNotEngaged: "",
-  sortBy: "name",
+  sortBy: "not-engaged-desc",
 };
 type AccountOverviewSummary = {
   totalContacts: number;
@@ -201,8 +201,12 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     };
     return [...filtered].sort((a, b) => {
       if (accountListFilters.sortBy === "name") return a.name.localeCompare(b.name);
-      const diff = valueForSort(b) - valueForSort(a);
-      return accountListFilters.sortBy.endsWith("asc") ? -diff : diff;
+      const aValue = valueForSort(a);
+      const bValue = valueForSort(b);
+      if (accountListFilters.sortBy.endsWith("-asc")) {
+        return aValue - bValue || a.name.localeCompare(b.name);
+      }
+      return bValue - aValue || a.name.localeCompare(b.name);
     });
   }, [accountOverview?.accounts, accountListFilters]);
 
@@ -850,12 +854,12 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   <span><ArrowUpDown size={12} /> SORT ORDER</span>
                   <select value={accountListFilters.sortBy} onChange={(event) => updateAccountListFilter("sortBy", event.target.value as AccountListFilters["sortBy"])}>
                     <option value="name">Account name (A–Z)</option>
-                    <option value="contacts-desc">Most contacts</option>
-                    <option value="contacts-asc">Fewest contacts</option>
-                    <option value="engaged-desc">Most engaged contacts</option>
-                    <option value="engaged-asc">Fewest engaged contacts</option>
-                    <option value="not-engaged-desc">Most non-engaged contacts</option>
-                    <option value="not-engaged-asc">Fewest non-engaged contacts</option>
+                    <option value="contacts-desc">Most contacts · highest first</option>
+                    <option value="contacts-asc">Fewest contacts · lowest first</option>
+                    <option value="engaged-desc">Most engaged contacts · highest first</option>
+                    <option value="engaged-asc">Fewest engaged contacts · lowest first</option>
+                    <option value="not-engaged-desc">Most non-engaged contacts · highest first</option>
+                    <option value="not-engaged-asc">Fewest non-engaged contacts · lowest first</option>
                   </select>
                 </label>
                 <div className="account-range-filters-left">
