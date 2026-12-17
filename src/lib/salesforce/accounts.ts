@@ -13,6 +13,7 @@ export type ContactSearchRecord = SfRecord & {
   HasOptedOutOfEmail?: boolean;
   DoNotCall?: boolean;
   Account?: {
+    [key: string]: unknown;
     Id?: string;
     Name?: string;
     Industry?: string;
