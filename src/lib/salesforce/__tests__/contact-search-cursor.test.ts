@@ -56,7 +56,7 @@ describe("Salesforce contact search cursor", () => {
         nextRecordsUrl: "/services/data/v65.0/query/account-locator",
       },
       client as never,
-      10,
+      1,
       "accounts",
     );
 
