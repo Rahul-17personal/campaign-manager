@@ -43,7 +43,7 @@ describe("Salesforce contact search cursor", () => {
     const client = { queryMore: vi.fn() };
     const first = await createContactSearchCursor(
       "owner-user",
-      { records: [{ Id: "C1" }], totalSize: 1, done: true },
+      { records: Array.from({ length: 101 }, (_, index) => ({ Id: `C${index}` })), totalSize: 101, done: true },
       client as never,
     );
 
