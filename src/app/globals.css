@@ -43,3 +43,14 @@
   background:#fff;color:#4965c3;text-align:left;font-size:10px}
 .dropdown-hint{display:block;min-height:12px;margin-top:4px;color:#a1aaba;font-size:8px}
 @media(max-width:760px){.multi-grid{grid-template-columns:1fr}.multi-select-menu{min-width:0}}
+
+
+.multi-select-select-all{
+  display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 7px;
+  margin-bottom:6px;border-bottom:1px solid #edf0f4;color:#43516a;
+  font-size:10px;font-weight:700;cursor:pointer
+}
+.multi-select-select-all:hover{background:#f7f8fc;border-radius:5px}
+.multi-select-select-all input{margin:0;flex:none}
+.multi-select-select-all small{margin-left:auto;color:#9aa4b3;font-size:9px;font-weight:500}
+.multi-select-select-all input:disabled{cursor:not-allowed}
