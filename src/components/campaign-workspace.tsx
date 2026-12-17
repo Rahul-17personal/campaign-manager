@@ -1278,11 +1278,21 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   />
                   <span><strong>Active</strong><small>Campaign is active in Salesforce</small></span>
                 </label>
-                <div className="campaign-owner-field">
-                  <span>Campaign Owner</span>
-                  <strong>{campaignMetadata?.campaignOwner || username}</strong>
-                  <small>Defaults to the connected Salesforce user</small>
-                </div>
+                {campaignMetadata?.fields.OwnerId?.available ? (
+                  <label className="field">
+                    <span>Campaign Owner</span>
+                    <select value={campaignDetails.ownerId} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, ownerId: event.target.value }))} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
+                      {campaignMetadata.campaignOwners.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
+                    </select>
+                    <small>Defaults to the connected Salesforce user.</small>
+                  </label>
+                ) : (
+                  <div className="campaign-owner-field">
+                    <span>Campaign Owner</span>
+                    <strong>{campaignMetadata?.campaignOwner || username}</strong>
+                    <small>Defaults to the connected Salesforce user</small>
+                  </div>
+                )}
                 {campaignMetadata?.fields.StartDate?.available && (
                   <label className="field">
                     <span>Start Date</span>
@@ -1329,10 +1339,13 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   </label>
                 )}
               </div>
-              {(campaignMetadata?.fields.BudgetedCost?.available || campaignMetadata?.fields.ActualCost?.available || campaignMetadata?.fields.ExpectedResponse?.available || campaignMetadata?.fields.ExpectedRevenue?.available) && (
+              {(campaignMetadata?.fields.NumberSent?.available || campaignMetadata?.fields.BudgetedCost?.available || campaignMetadata?.fields.ActualCost?.available || campaignMetadata?.fields.ExpectedResponse?.available || campaignMetadata?.fields.ExpectedRevenue?.available) && (
                 <div className="campaign-planning-section">
                   <div className="campaign-planning-heading"><strong>Planning</strong><span>Optional forecast and budget details</span></div>
                   <div className="campaign-planning-grid">
+                    {campaignMetadata?.fields.NumberSent?.available && (
+                      <label className="field"><span>Num Sent in Campaign</span><input type="number" min="0" step="1" value={campaignDetails.numSent} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, numSent: event.target.value }))} placeholder="0" disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} /></label>
+                    )}
                     {campaignMetadata?.fields.BudgetedCost?.available && (
                       <label className="field"><span>Budgeted Cost in Campaign</span><input type="number" min="0" step="0.01" value={campaignDetails.budgetedCost} onChange={(event) => setCampaignDetails((previous) => ({ ...previous, budgetedCost: event.target.value }))} placeholder="0.00" disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign} /></label>
                     )}
