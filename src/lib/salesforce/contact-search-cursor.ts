@@ -102,7 +102,7 @@ export async function createContactSearchCursor<T extends SfRecord>(
     pageSize,
     scope,
   });
-  return takePage<T>(client, cursorId, userId);
+  return takePage<T>(client, cursorId, userId, scope);
 }
 
 export async function readContactSearchCursor<T extends SfRecord>(
