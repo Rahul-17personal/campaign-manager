@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Activity, ArrowRight, ArrowUpDown, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
-import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/validate-email-selection";
+import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 
 type Filters = { team: string; campaignType: string; countries: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
 type Contact = {
