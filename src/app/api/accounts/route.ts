@@ -3,47 +3,80 @@ import { z } from "zod";
 import { apiUser } from "@/lib/auth/api-user";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { SalesforceClient } from "@/lib/salesforce/client";
-import { findAccounts } from "@/lib/salesforce/accounts";
+import { prepareContactSearch, mapContactSearchRecords, type ContactSearchRecord } from "@/lib/salesforce/accounts";
+import { createContactSearchCursor, readContactSearchCursor } from "@/lib/salesforce/contact-search-cursor";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
 import { log } from "@/lib/logger";
 
 export const runtime = "nodejs";
+
 const querySchema = z.object({
   team: z.string().max(100).default(""),
   campaignType: z.string().max(100).default(""),
   lookbackDays: z.coerce.number().int().min(1).max(730).default(90),
-  offset: z.coerce.number().int().min(0).max(50000).default(0),
   region: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   industry: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
 });
 
+const PAGE_SIZE = 100;
+
 export async function GET(request: NextRequest) {
   const auth = await apiUser(request, "accounts-search");
   if (auth.response || !auth.user) return auth.response;
+
   try {
-    const parsed = querySchema.safeParse({
-      team: request.nextUrl.searchParams.get("team") ?? "",
-      campaignType: request.nextUrl.searchParams.get("campaignType") ?? "",
-      lookbackDays: request.nextUrl.searchParams.get("lookbackDays") ?? "90",
-      offset: request.nextUrl.searchParams.get("offset") ?? "0",
-      region: request.nextUrl.searchParams.getAll("region"),
-      industry: request.nextUrl.searchParams.getAll("industry"),
-    });
-    if (!parsed.success) return NextResponse.json({ error: "Invalid filters.", issues: parsed.error.issues }, { status: 400 });
-    const filters = campaignFilterSchema.parse({
-      team: parsed.data.team, campaignType: parsed.data.campaignType,
-      lookbackDays: parsed.data.lookbackDays,
-      regions: parsed.data.region, industries: parsed.data.industry,
-    });
     const client = await SalesforceClient.forUser(auth.user.id);
-    const result = await findAccounts(client, filters, parsed.data.offset);
-    const ids = result.accounts.flatMap((account) => account.contacts.map((contact) => contact.id));
-    const engagement = await calculateEngagement(client, ids, filters.lookbackDays);
-    const contacts = result.accounts.flatMap((account) => account.contacts.map((contact) => ({
-      ...contact,
-      engagement: engagement[contact.id],
-      engaged: Boolean(engagement[contact.id]?.emailEngaged || engagement[contact.id]?.callEngaged || engagement[contact.id]?.taskEngaged),
-    })));
+    const cursorId = request.nextUrl.searchParams.get("cursor");
+    let page;
+    let warnings: string[] = [];
+    let fields: Awaited<ReturnType<typeof prepareContactSearch>>["fields"];
+
+    if (cursorId) {
+      page = await readContactSearchCursor<ContactSearchRecord>(cursorId, auth.user.id, client);
+      // Cursor pages use the same fixed field mapping as the search that created the
+      // query locator. Rebuild mapping from the signed-in user's current Contact describe.
+      const prepared = await prepareContactSearch(client, {
+        team: "", campaignType: "", regions: [], industries: [], lookbackDays: 90,
+      });
+      fields = prepared.fields;
+    } else {
+      const parsed = querySchema.safeParse({
+        team: request.nextUrl.searchParams.get("team") ?? "",
+        campaignType: request.nextUrl.searchParams.get("campaignType") ?? "",
+        lookbackDays: request.nextUrl.searchParams.get("lookbackDays") ?? "90",
+        region: request.nextUrl.searchParams.getAll("region"),
+        industry: request.nextUrl.searchParams.getAll("industry"),
+      });
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid filters.", issues: parsed.error.issues }, { status: 400 });
+      }
+
+      const filters = campaignFilterSchema.parse({
+        team: parsed.data.team,
+        campaignType: parsed.data.campaignType,
+        lookbackDays: parsed.data.lookbackDays,
+        regions: parsed.data.region,
+        industries: parsed.data.industry,
+      });
+      const prepared = await prepareContactSearch(client, filters);
+      fields = prepared.fields;
+      warnings = prepared.warnings;
+      const firstPage = await client.query<ContactSearchRecord>(prepared.soql);
+      page = await createContactSearchCursor(auth.user.id, firstPage, client);
+    }
+
+    const mapped = mapContactSearchRecords(page.records, fields);
+    const contactIds = mapped.contacts.map((contact) => String(contact.id));
+    const engagement = await calculateEngagement(client, contactIds, 90);
+    const contacts = mapped.contacts.map((contact) => {
+      const activity = engagement[String(contact.id)];
+      return {
+        ...contact,
+        engagement: activity,
+        engaged: Boolean(activity?.emailEngaged || activity?.callEngaged || activity?.taskEngaged),
+      };
+    });
+
     const summary = {
       totalContacts: contacts.length,
       engaged: contacts.filter((item) => item.engaged).length,
@@ -54,10 +87,27 @@ export async function GET(request: NextRequest) {
       excludedFromEmail: contacts.filter((item) => item.hasOptedOutOfEmail).length,
       excludedFromCalling: contacts.filter((item) => item.doNotCall).length,
     };
-    return NextResponse.json({ ...result, contacts, summary });
+
+    return NextResponse.json({
+      accounts: mapped.accounts,
+      contacts,
+      totalSize: page.totalSize,
+      loadedCount: contacts.length,
+      nextCursor: page.nextCursor,
+      warnings,
+      summary,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to query Salesforce.";
-    log("error", "Account search failed", { salesforceUserId: auth.user.salesforceUserId, error: message });
-    return NextResponse.json({ error: message }, { status: 502 });
+    const status = message === "SEARCH_CURSOR_EXPIRED" ? 410 : message === "SEARCH_CURSOR_FORBIDDEN" ? 403 : 502;
+    log("error", "Account search failed", {
+      salesforceUserId: auth.user.salesforceUserId,
+      error: message,
+    });
+    return NextResponse.json({
+      error: message === "SEARCH_CURSOR_EXPIRED"
+        ? "This search session expired. Please run Find accounts again."
+        : message,
+    }, { status });
   }
 }
