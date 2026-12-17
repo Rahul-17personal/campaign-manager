@@ -831,7 +831,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           campaignDetails: {
             type: campaignDetails.type,
             status: campaignDetails.status,
-            ownerId: campaignMetadata?.fields.OwnerId?.available ? (campaignDetails.ownerId || undefined) : undefined,
+            ownerId: campaignMetadata?.fields.OwnerId?.available && campaignDetails.ownerId && campaignDetails.ownerId !== campaignMetadata.campaignOwnerId ? campaignDetails.ownerId : undefined,
             isActive: campaignDetails.isActive,
             startDate: campaignDetails.startDate || undefined,
             endDate: campaignDetails.endDate || undefined,
