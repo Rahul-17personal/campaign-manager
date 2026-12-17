@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CampaignChannel, ContactCampaignStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { apiUser } from "@/lib/auth/api-user";
-import { prisma } from "@/lib/prisma";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-selection";
-import { ensureCampaignDatabaseUser } from "@/lib/campaigns/storage";
+import { createLocalCampaign, listLocalCampaigns } from "@/lib/campaigns/storage";
 import { SalesforceClient } from "@/lib/salesforce/client";
 import { log } from "@/lib/logger";
 
@@ -23,25 +21,12 @@ const createSchema = z.object({
   }
 });
 
-function databaseUnavailable() {
-  return NextResponse.json({
-    error: "Campaign storage is not available. Start PostgreSQL with docker compose up -d, then run npx prisma migrate deploy and retry.",
-  }, { status: 503 });
-}
-
 export async function GET(request: NextRequest) {
   const auth = await apiUser(request, "campaigns-list");
   if (auth.response || !auth.user) return auth.response;
 
   try {
-    const userId = await ensureCampaignDatabaseUser(auth.user);
-    const campaigns = await prisma.campaign.findMany({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: { _count: { select: { contacts: true } } },
-    });
-
+    const campaigns = await listLocalCampaigns(auth.user.salesforceOrgId, auth.user.salesforceUserId);
     return NextResponse.json({
       campaigns: campaigns.map((campaign) => ({
         id: campaign.id,
@@ -50,15 +35,17 @@ export async function GET(request: NextRequest) {
         salesforceSyncStatus: campaign.salesforceSyncStatus,
         salesforceCampaignId: campaign.salesforceCampaignId,
         salesforceSyncError: campaign.salesforceSyncError,
-        contactCount: campaign._count.contacts,
+        contactCount: campaign.contacts.length,
         createdAt: campaign.createdAt,
         updatedAt: campaign.updatedAt,
         salesforceSyncedAt: campaign.salesforceSyncedAt,
       })),
+      storage: "local-file",
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    log("error", "Campaign list failed", { error: error instanceof Error ? error.message : "unknown" });
-    return databaseUnavailable();
+    const message = error instanceof Error ? error.message : "Local campaigns could not be loaded.";
+    log("error", "Local campaign list failed", { error: message });
+    return NextResponse.json({ error: "Local campaign storage could not be read. Check that the project folder is writable. " + message }, { status: 500 });
   }
 }
 
@@ -96,71 +83,53 @@ export async function POST(request: NextRequest) {
       }, { status: 409 });
     }
 
-    const userId = await ensureCampaignDatabaseUser(auth.user);
-    const campaign = await prisma.$transaction(async (tx) => {
-      const created = await tx.campaign.create({
-        data: {
-          userId,
-          ownerSalesforceUserId: auth.user.salesforceUserId,
-          name,
-          team: filters.team || null,
-          campaignType: filters.campaignType || null,
-          regions: filters.regions,
-          industries: filters.industries,
-          countries: filters.countries,
-          states: filters.states,
-          timeZones: filters.timeZones,
-          hqRegions: filters.hqRegions,
-          filters: {
-            team: filters.team,
-            campaignType: filters.campaignType,
-            countries: filters.countries,
-            states: filters.states,
-            timeZones: filters.timeZones,
-            hqRegions: filters.hqRegions,
-            industries: filters.industries,
-            lookbackDays,
-          } as Prisma.InputJsonValue,
-          lookbackDays,
-          status: "DRAFT",
-          salesforceSyncStatus: "PENDING",
-          contacts: {
-            create: validation.eligibleContacts.map((contact) => ({
-              salesforceContactId: contact.salesforceContactId,
-              salesforceAccountId: contact.salesforceAccountId,
-              email: contact.email,
-              phone: contact.phone,
-              firstName: contact.firstName,
-              lastName: contact.lastName,
-              status: ContactCampaignStatus.SELECTED,
-              channel: CampaignChannel.EMAIL,
-              emailEngaged: contact.emailEngaged,
-              lastEmailActivityAt: contact.lastEmailActivityAt,
-              callEngaged: contact.callEngaged,
-              lastCallActivityAt: contact.lastCallActivityAt,
-              taskEngaged: contact.taskEngaged,
-              lastTaskActivityAt: contact.lastTaskActivityAt,
-            })),
-          },
-        },
-        include: { _count: { select: { contacts: true } } },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          userId,
-          campaignId: created.id,
-          action: "CAMPAIGN_SAVED",
-          entityType: "Campaign",
-          entityId: created.id,
-          metadata: {
-            contactCount: created._count.contacts,
-            channel: "EMAIL",
-            lookbackDays,
-          },
-        },
-      });
-      return created;
+    const campaign = await createLocalCampaign({
+      ownerSalesforceOrgId: auth.user.salesforceOrgId,
+      ownerSalesforceUserId: auth.user.salesforceUserId,
+      name,
+      team: filters.team || null,
+      campaignType: filters.campaignType || null,
+      regions: filters.regions,
+      industries: filters.industries,
+      countries: filters.countries.length ? filters.countries : filters.regions,
+      states: filters.states,
+      timeZones: filters.timeZones,
+      hqRegions: filters.hqRegions,
+      filters: {
+        team: filters.team,
+        campaignType: filters.campaignType,
+        countries: filters.countries.length ? filters.countries : filters.regions,
+        states: filters.states,
+        timeZones: filters.timeZones,
+        hqRegions: filters.hqRegions,
+        industries: filters.industries,
+        lookbackDays,
+      },
+      lookbackDays,
+      status: "DRAFT",
+      salesforceSyncStatus: "PENDING",
+      salesforceCampaignId: null,
+      salesforceSyncError: null,
+      salesforceSyncedAt: null,
+      syncStartedAt: null,
+      contacts: validation.eligibleContacts.map((contact) => ({
+        salesforceContactId: contact.salesforceContactId,
+        salesforceAccountId: contact.salesforceAccountId,
+        salesforceCampaignMemberId: null,
+        email: contact.email,
+        phone: contact.phone,
+        firstName: contact.firstName,
+        lastName: contact.lastName,
+        status: "SELECTED" as const,
+        channel: "EMAIL" as const,
+        emailEngaged: contact.emailEngaged,
+        lastEmailActivityAt: contact.lastEmailActivityAt ? contact.lastEmailActivityAt.toISOString() : null,
+        callEngaged: contact.callEngaged,
+        lastCallActivityAt: contact.lastCallActivityAt ? contact.lastCallActivityAt.toISOString() : null,
+        taskEngaged: contact.taskEngaged,
+        lastTaskActivityAt: contact.lastTaskActivityAt ? contact.lastTaskActivityAt.toISOString() : null,
+        failureReason: null,
+      })),
     });
 
     return NextResponse.json({
@@ -169,15 +138,14 @@ export async function POST(request: NextRequest) {
         name: campaign.name,
         status: campaign.status,
         salesforceSyncStatus: campaign.salesforceSyncStatus,
-        contactCount: campaign._count.contacts,
+        contactCount: campaign.contacts.length,
         createdAt: campaign.createdAt,
       },
-      message: `Saved campaign with ${campaign._count.contacts} eligible Contacts. It is ready to sync to Salesforce.`,
+      message: "Saved campaign with " + campaign.contacts.length + " eligible Contacts to local storage. It is ready to sync to Salesforce.",
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Campaign could not be saved.";
-    log("error", "Campaign save failed", { salesforceUserId: auth.user.salesforceUserId, error: message });
-    if (/database|Prisma|Can't reach database|ECONNREFUSED/i.test(message)) return databaseUnavailable();
-    return NextResponse.json({ error: message }, { status: 502 });
+    log("error", "Local campaign save failed", { salesforceUserId: auth.user.salesforceUserId, error: message });
+    return NextResponse.json({ error: "Campaign could not be saved locally. Check that the project folder is writable. " + message }, { status: 500 });
   }
 }
