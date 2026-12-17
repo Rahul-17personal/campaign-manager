@@ -113,11 +113,16 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
     `Account.${field(sfFields.account.state)}`,
   ];
 
+  // With no Account filters, search the Contact object directly. This includes
+  // Contacts that have no parent Account and avoids silently narrowing the audience.
+  // When Account filters exist, apply them through the parent Account semi-join.
+  const accountConstraint = accountWhere
+    ? `WHERE ${field(contactFields.account)} IN (SELECT Id FROM Account WHERE ${accountWhere})`
+    : "";
+
   const soql = `SELECT ${[...new Set(select)].join(", ")}
     FROM Contact
-    WHERE ${field(contactFields.account)} IN (
-      SELECT Id FROM Account${accountWhere ? ` WHERE ${accountWhere}` : ""}
-    )
+    ${accountConstraint}
     ORDER BY Name`;
 
   return {
