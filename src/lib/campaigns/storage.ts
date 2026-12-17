@@ -35,10 +35,12 @@ export type LocalCampaign = {
   timeZones: string[];
   hqRegions: string[];
   filters: Record<string, unknown>;
+  salesforceFields: Record<string, unknown>;
   lookbackDays: number;
   status: "DRAFT" | "READY" | "FAILED";
   salesforceSyncStatus: "PENDING" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED" | "FAILED";
   salesforceCampaignId: string | null;
+  salesforceCreateAttemptedAt: string | null;
   salesforceSyncError: string | null;
   salesforceSyncedAt: string | null;
   syncStartedAt: string | null;
