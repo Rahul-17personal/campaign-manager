@@ -104,7 +104,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       setResult((previous) => {
         if (!previous) return data as SearchResponse;
 
-        const contactsById = new Map([...previous.contacts, ...data.contacts].map((contact: Contact) => [contact.id, contact]));
+        const contactsById = new Map<string, Contact>();
+        for (const contact of [...previous.contacts, ...data.contacts] as Contact[]) {
+          contactsById.set(contact.id, contact);
+        }
         const mergedContacts = [...contactsById.values()];
         const accountsById = new Map<string, Account>();
 
@@ -113,7 +116,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           if (!existing) {
             accountsById.set(account.id, { ...account, contacts: [...account.contacts] });
           } else {
-            const accountContacts = new Map([...existing.contacts, ...account.contacts].map((contact) => [contact.id, contact]));
+            const accountContacts = new Map<string, Contact>();
+            for (const contact of [...existing.contacts, ...account.contacts]) {
+              accountContacts.set(contact.id, contact);
+            }
             existing.contacts = [...accountContacts.values()];
           }
         }
