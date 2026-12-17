@@ -17,10 +17,6 @@ export const campaignDetailsSchema = z.object({
   startDate: optionalDate,
   endDate: optionalDate,
   description: optionalText,
-  ownerId: z.union([
-    z.literal(""),
-    z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/),
-  ]).optional().transform((value) => value || undefined),
   parentId: z.union([
     z.literal(""),
     z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/),
@@ -35,7 +31,7 @@ export const campaignDetailsSchema = z.object({
   expectedResponse: z.union([z.number().finite().min(0).max(100), z.null()]).optional().transform((value) => value ?? undefined),
   expectedRevenue: optionalNumber,
   numSent: z.union([z.number().int().nonnegative(), z.null()]).optional().transform((value) => value ?? undefined),
-}).superRefine((value, context) => {
+}).strict().superRefine((value, context) => {
   if (value.startDate && value.endDate && value.startDate > value.endDate) {
     context.addIssue({
       code: "custom",
@@ -56,7 +52,6 @@ type DescribeField = {
 const API_FIELDS: Record<keyof Omit<CampaignDetailsInput, "isActive"> | "isActive", string> = {
   type: "Type",
   status: "Status",
-  ownerId: "OwnerId",
   isActive: "IsActive",
   startDate: "StartDate",
   endDate: "EndDate",
@@ -94,7 +89,6 @@ export async function buildSalesforceCampaignFields(
   };
 
   const supplied: Array<[keyof typeof API_FIELDS, unknown]> = [
-    ["ownerId", details.ownerId],
     ["startDate", details.startDate],
     ["endDate", details.endDate],
     ["description", details.description],
@@ -129,17 +123,6 @@ export async function buildSalesforceCampaignFields(
   }
   if (!allowedStatusValues.includes(details.status)) {
     throw new Error("The selected Campaign Status is not an active value in your Salesforce org.");
-  }
-
-  if (details.ownerId) {
-    if (!fields.get("OwnerId")?.createable) {
-      throw new Error("Your Salesforce user cannot assign a Campaign Owner.");
-    }
-    const owner = await client.query(
-      "SELECT Id FROM User WHERE Id = " + soqlLiteral(details.ownerId) + " AND IsActive = true LIMIT 1",
-    );
-    if (!owner.records.length) throw new Error("The selected Campaign Owner is not active or available to this Salesforce user.");
-    values.OwnerId = details.ownerId;
   }
 
   if (details.parentId) {
