@@ -15,6 +15,21 @@ type Contact = {
   };
 };
 type Account = { id: string; name: string; industry: string; region: string; state: string; contacts: Contact[] };
+type AccountOverviewRow = {
+  id: string; name: string; industry: string; region: string; state: string;
+  totalContacts: number | null; engagedContacts: number | null; notEngagedContacts: number | null;
+};
+type AccountOverviewResponse = {
+  accounts: AccountOverviewRow[];
+  totalAccounts: number;
+  nextCursor: string | null;
+  metricsJobId: string;
+  metricsStatus: "queued" | "running" | "completed" | "failed";
+  metricsProcessed: number;
+  metricsTotal: number;
+  metricsError?: string;
+  warnings?: string[];
+};
 type SearchResponse = {
   accounts: Account[];
   contacts: Contact[];
@@ -44,6 +59,11 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SearchResponse | null>(null);
+  const [stage, setStage] = useState<"filters" | "accounts" | "contacts">("filters");
+  const [accountOverview, setAccountOverview] = useState<AccountOverviewResponse | null>(null);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
+  const [loadingAccountMore, setLoadingAccountMore] = useState(false);
+  const [loadingNext, setLoadingNext] = useState(false);
   const [tab, setTab] = useState("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
@@ -112,6 +132,54 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     };
   }, [result?.metricsJobId]);
 
+  useEffect(() => {
+    const jobId = accountOverview?.metricsJobId;
+    if (!jobId || accountOverview?.metricsStatus === "completed" || accountOverview?.metricsStatus === "failed") return;
+
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/accounts/metrics?jobId=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not retrieve Account metrics.");
+        if (cancelled) return;
+
+        const byAccount = data.summary?.byAccount ?? {};
+        setAccountOverview((previous) => {
+          if (!previous || previous.metricsJobId !== jobId) return previous;
+          return {
+            ...previous,
+            metricsStatus: data.status,
+            metricsProcessed: data.processedContacts,
+            metricsTotal: data.totalContacts,
+            ...(data.error ? { metricsError: data.error } : {}),
+            accounts: previous.accounts.map((account) => {
+              const metrics = byAccount[account.id];
+              return metrics ? {
+                ...account,
+                totalContacts: metrics.totalContacts,
+                engagedContacts: metrics.engagedContacts,
+                notEngagedContacts: metrics.notEngagedContacts,
+              } : account;
+            }),
+          };
+        });
+        if (data.status === "queued" || data.status === "running") timeout = setTimeout(poll, 1200);
+      } catch (error) {
+        if (cancelled) return;
+        setAccountOverview((previous) => previous?.metricsJobId === jobId
+          ? { ...previous, metricsStatus: "failed", metricsError: error instanceof Error ? error.message : "Account metrics failed." }
+          : previous);
+      }
+    };
+    timeout = setTimeout(poll, 500);
+    return () => {
+      cancelled = true;
+      if (timeout) clearTimeout(timeout);
+    };
+  }, [accountOverview?.metricsJobId]);
+
   function toggleValue(key: "regions" | "industries" | "industryGroups", value: string) {
     setFilters((prev) => ({ ...prev, [key]: prev[key].includes(value) ? prev[key].filter((v) => v !== value) : [...prev[key], value] }));
   }
@@ -127,39 +195,123 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     } catch (e) { setError(e instanceof Error ? e.message : "AI parsing failed."); }
     finally { setLoadingAi(false); }
   }
+  function buildFilterParams() {
+    const params = new URLSearchParams({
+      team: filters.team,
+      campaignType: filters.campaignType,
+      lookbackDays: String(filters.lookbackDays),
+    });
+    const allRegionsSelected = regions.length > 0 && filters.regions.length === regions.length;
+    if (!allRegionsSelected) filters.regions.forEach((value) => params.append("region", value));
+
+    const allIndustryGroupsSelected = INDUSTRY_GROUPS.length > 0 && filters.industryGroups.length === INDUSTRY_GROUPS.length;
+    const allIndividualIndustriesSelected = SALESFORCE_INDUSTRIES.length > 0 && filters.industries.length === SALESFORCE_INDUSTRIES.length;
+    const groupedIndustries = filters.industryGroups.flatMap(
+      (group) => INDUSTRIES_BY_GROUP[group as keyof typeof INDUSTRIES_BY_GROUP] ?? [],
+    );
+    const selectedIndustries = [...new Set([...filters.industries, ...groupedIndustries])];
+    const allKnownIndustriesSelected = SALESFORCE_INDUSTRIES.every((industry) => selectedIndustries.includes(industry));
+    if (!allIndustryGroupsSelected && !allIndividualIndustriesSelected && !allKnownIndustriesSelected) {
+      selectedIndustries.forEach((value) => params.append("industry", value));
+    }
+    return params;
+  }
+
   async function find() {
-    setLoading(true); setError(""); setNotice(""); setSelected([]);
+    setLoading(true);
+    setError("");
+    setNotice("");
+    setResult(null);
+    setAccountOverview(null);
+    setSelected([]);
+    setSelectedAccountIds([]);
     try {
-      const params = new URLSearchParams({ team: filters.team, campaignType: filters.campaignType, lookbackDays: String(filters.lookbackDays) });
-      // Selecting every option means "All", not an IN filter limited to the
-      // currently displayed choices. This also allows other Salesforce countries
-      // and Industry values outside this UI's convenience list.
-      const allRegionsSelected = regions.length > 0 && filters.regions.length === regions.length;
-      if (!allRegionsSelected) {
-        filters.regions.forEach((value) => params.append("region", value));
-      }
+      const params = buildFilterParams();
+      const response = await fetch("/api/accounts/overview?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Salesforce Account search failed.");
+      setAccountOverview(data as AccountOverviewResponse);
+      setStage("accounts");
+      setNotice("Matching Accounts loaded. Per-Account contact engagement is being calculated.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Account search failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
-      const allIndustryGroupsSelected =
-        INDUSTRY_GROUPS.length > 0 && filters.industryGroups.length === INDUSTRY_GROUPS.length;
-      const allIndividualIndustriesSelected =
-        SALESFORCE_INDUSTRIES.length > 0 && filters.industries.length === SALESFORCE_INDUSTRIES.length;
-      const groupedIndustries = filters.industryGroups.flatMap(
-        (group) => INDUSTRIES_BY_GROUP[group as keyof typeof INDUSTRIES_BY_GROUP] ?? [],
-      );
-      const selectedIndustries = [...new Set([...filters.industries, ...groupedIndustries])];
-      const allKnownIndustriesSelected =
-        SALESFORCE_INDUSTRIES.every((industry) => selectedIndustries.includes(industry));
+  async function loadMoreAccounts() {
+    if (!accountOverview?.nextCursor || loadingAccountMore) return;
+    setLoadingAccountMore(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        cursor: accountOverview.nextCursor,
+        lookbackDays: String(filters.lookbackDays),
+      });
+      const response = await fetch("/api/accounts/overview?" + params.toString());
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load more Accounts.");
+      setAccountOverview((previous) => previous ? {
+        ...previous,
+        accounts: [...previous.accounts, ...data.accounts],
+        nextCursor: data.nextCursor,
+        metricsJobId: data.metricsJobId,
+        metricsStatus: data.metricsStatus,
+        metricsProcessed: data.metricsProcessed,
+        metricsTotal: data.metricsTotal,
+        metricsError: undefined,
+      } : data);
+      setNotice(`Loaded another Account batch. ${Math.min(accountOverview.accounts.length + data.accounts.length, accountOverview.totalAccounts).toLocaleString()} of ${accountOverview.totalAccounts.toLocaleString()} Accounts shown.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load Accounts.");
+    } finally {
+      setLoadingAccountMore(false);
+    }
+  }
 
-      if (!allIndustryGroupsSelected && !allIndividualIndustriesSelected && !allKnownIndustriesSelected) {
-        selectedIndustries.forEach((value) => params.append("industry", value));
-      }
+  function toggleAccount(id: string) {
+    setSelectedAccountIds((previous) => previous.includes(id)
+      ? previous.filter((value) => value !== id)
+      : [...previous, id]);
+  }
+
+  function toggleVisibleAccounts(checked: boolean) {
+    const visibleIds = accountOverview?.accounts.map((account) => account.id) ?? [];
+    setSelectedAccountIds((previous) => checked
+      ? [...new Set([...previous, ...visibleIds])]
+      : previous.filter((id) => !visibleIds.includes(id)));
+  }
+
+  async function nextToContacts() {
+    if (!selectedAccountIds.length || loadingNext) return;
+    setLoadingNext(true);
+    setError("");
+    setNotice("");
+    setSelected([]);
+    try {
+      const params = new URLSearchParams({ lookbackDays: String(filters.lookbackDays) });
+      selectedAccountIds.forEach((id) => params.append("accountId", id));
       const response = await fetch("/api/accounts?" + params.toString());
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Salesforce search failed.");
-      setResult(data);
-      setNotice("Salesforce results loaded using your permissions.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Search failed."); }
-    finally { setLoading(false); }
+      if (!response.ok) throw new Error(data.error || "Could not load Contacts for selected Accounts.");
+      setResult(data as SearchResponse);
+      setStage("contacts");
+      setTab("all");
+      setSearch("");
+      setNotice(`Loaded Contacts for ${selectedAccountIds.length} selected Accounts.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not open selected Accounts.");
+    } finally {
+      setLoadingNext(false);
+    }
+  }
+
+  function backToAccounts() {
+    setResult(null);
+    setSelected([]);
+    setStage("accounts");
+    setNotice("Select or change the Accounts for this audience.");
   }
 
   async function loadMore() {
