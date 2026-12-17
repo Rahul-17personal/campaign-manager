@@ -7,7 +7,6 @@ export const runtime = "nodejs";
 
 const FIELD_LABELS: Record<string, string> = {
   Name: "Campaign Name",
-  OwnerId: "Campaign Owner",
   Type: "Type",
   Status: "Status",
   IsActive: "Active",
@@ -62,28 +61,6 @@ export async function GET(request: Request) {
       }
     }
 
-    let campaignOwners: Array<{ id: string; name: string }> = [{
-      id: auth.user.salesforceUserId,
-      name: auth.user.salesforceUsername ?? auth.user.salesforceUserId,
-    }];
-    if (availableFields.get("OwnerId")?.createable) {
-      try {
-        const result = await client.query<SfRecord>(
-          "SELECT Id, Name FROM User WHERE IsActive = true ORDER BY Name LIMIT 200",
-        );
-        const availableOwners = result.records
-          .filter((record) => typeof record.Id === "string" && typeof record.Name === "string")
-          .map((record) => ({ id: String(record.Id), name: String(record.Name) }));
-        if (availableOwners.length) {
-          campaignOwners = availableOwners.some((owner) => owner.id === auth.user.salesforceUserId)
-            ? availableOwners
-            : [{ id: auth.user.salesforceUserId, name: auth.user.salesforceUsername ?? auth.user.salesforceUserId }, ...availableOwners];
-        }
-      } catch {
-        // The current authenticated owner remains available as the safe default.
-      }
-    }
-
     let campaignMemberRecordTypes: Array<{ id: string; name: string }> = [];
     if (availableFields.get("CampaignMemberRecordTypeId")?.createable) {
       try {
@@ -102,10 +79,8 @@ export async function GET(request: Request) {
       objectCreateable: Boolean(describe.createable),
       fields,
       parentCampaigns,
-      campaignOwners,
       campaignMemberRecordTypes,
       campaignOwner: auth.user.salesforceUsername ?? auth.user.salesforceUserId,
-      campaignOwnerId: auth.user.salesforceUserId,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to read Salesforce Campaign metadata.";
