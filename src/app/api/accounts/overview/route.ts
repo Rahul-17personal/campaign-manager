@@ -24,7 +24,7 @@ const querySchema = z.object({
   industry: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
 });
 
-const ACCOUNT_PAGE_SIZE = 10;
+const ACCOUNT_PAGE_SIZE = 100;
 const FIELD = /^[A-Za-z][A-Za-z0-9_]*(?:__c)?$/;
 function safeField(value: string) {
   if (!FIELD.test(value)) throw new Error("Unsafe Salesforce Account field mapping.");
