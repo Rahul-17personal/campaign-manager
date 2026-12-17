@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  LOCAL_AUTH_MODE: z.enum(["database", "memory"]).optional(),
   APP_URL: z.string().url().default("http://localhost:3000"),
   AUTH_SESSION_SECRET: z.string().default(""),
   TOKEN_ENCRYPTION_KEY: z.string().default(""),
@@ -48,4 +49,15 @@ const schema = z.object({
   LOG_LEVEL: z.string().default("info"),
 });
 
-export const env = schema.parse(process.env);
+const parsed = schema.parse(process.env);
+
+// Local development defaults to an in-memory Salesforce user store so the app can
+// be exercised without installing PostgreSQL. Production always defaults to DB.
+export const env = {
+  ...parsed,
+  LOCAL_AUTH_MODE: parsed.LOCAL_AUTH_MODE ?? (parsed.NODE_ENV === "development" ? "memory" : "database"),
+};
+
+if (env.NODE_ENV === "production" && env.LOCAL_AUTH_MODE === "memory") {
+  throw new Error("LOCAL_AUTH_MODE=memory is only allowed in development.");
+}
