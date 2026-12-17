@@ -512,15 +512,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               </div>
             </div>
 
-            {accountOverview.metricsStatus === "queued" || accountOverview.metricsStatus === "running" ? (
-              <section className="metrics-progress account-metrics-progress" aria-live="polite">
-                <div className="metrics-progress-heading">
-                  <span><strong>Calculating contact and engagement counts for these Accounts</strong><small>{accountOverview.metricsProcessed.toLocaleString()} of {accountOverview.metricsTotal.toLocaleString()} Contacts processed</small></span>
-                  <b>{Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%</b>
-                </div>
-                <div className="metrics-progress-track"><i style={{ width: `${Math.floor(accountOverview.metricsTotal ? accountOverview.metricsProcessed / accountOverview.metricsTotal * 100 : 0)}%` }} /></div>
-              </section>
-            ) : null}
             {accountOverview.metricsStatus === "failed" && (
               <div className="alert error"><X size={16} />Could not calculate Account engagement totals: {accountOverview.metricsError || "Unknown error"}. Account selection is available, but counts are incomplete. Refresh the Account search to retry.</div>
             )}
