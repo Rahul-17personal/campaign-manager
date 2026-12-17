@@ -569,7 +569,7 @@
 .campaign-planning-heading strong{font:800 11px Manrope;color:#34445a}
 .campaign-planning-heading span{font-size:9px;color:#8a96a8}
 .campaign-planning-grid{
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px
 }
 .campaign-planning-grid .field{margin:0;min-width:0}
 .campaign-planning-grid .field>span{display:block;margin-bottom:6px;color:#65748a;font-size:9px;font-weight:700}
