@@ -9,7 +9,7 @@ describe("calculateEngagement", () => {
         .mockResolvedValueOnce([
           { Id: "t1", WhoId: "c1", TaskSubtype: "Email", CreatedDate: "2026-12-10T10:00:00.000Z" },
           { Id: "t2", WhoId: "c1", TaskSubtype: "Call", CreatedDate: "2026-12-11T10:00:00.000Z" },
-          { Id: "t3", WhoId: "c2", Type: "Other", CreatedDate: "2026-12-12T10:00:00.000Z" },
+          { Id: "t3", WhoId: "c2", TaskSubtype: "Task", CreatedDate: "2026-12-12T10:00:00.000Z" },
         ])
         // Second request: EmailMessageRelation rows.
         .mockResolvedValueOnce([
