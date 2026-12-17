@@ -1124,8 +1124,8 @@ function MultiSelectDropdown({
                 disabled={filteredOptions.length === 0}
                 onChange={(event) => toggleAllFiltered(event.target.checked)}
               />
-              <span className={allFilteredSelected ? "multi-select-checkbox checked" : "multi-select-checkbox"} aria-hidden="true">
-                {allFilteredSelected && <Check size={10} strokeWidth={3} />}
+              <span className={allFilteredSelected ? "multi-select-checkbox checked" : someFilteredSelected ? "multi-select-checkbox partial" : "multi-select-checkbox"} aria-hidden="true">
+                {allFilteredSelected ? <Check size={10} strokeWidth={3} /> : someFilteredSelected ? <span className="multi-select-checkbox-dash" /> : null}
               </span>
               <span>Select all shown</span>
               <small>{selectedFilteredCount}/{filteredOptions.length}</small>
