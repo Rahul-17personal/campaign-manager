@@ -52,6 +52,14 @@ export class SalesforceClient {
     return this.request<SalesforceQueryResponse<T>>(nextRecordsUrl);
   }
 
+  async queryAggregate<T extends Record<string, unknown> = Record<string, unknown>>(
+    soql: string,
+  ): Promise<{ records: T[]; totalSize: number; done: boolean }> {
+    return this.request<{ records: T[]; totalSize: number; done: boolean }>(
+      `/services/data/${env.SALESFORCE_API_VERSION}/query?q=${encodeURIComponent(soql)}`,
+    );
+  }
+
   async describeObject(objectName: string): Promise<{ fields: Array<{ name: string; label: string }> }> {
     if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
       throw new Error("Invalid Salesforce object API name.");
