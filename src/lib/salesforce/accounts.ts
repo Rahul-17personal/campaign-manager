@@ -46,14 +46,11 @@ export function buildAccountFilterWhere(filters: CampaignFilters, warnings: stri
     clauses.push(`${field(a.industry)} IN ${soqlIn(filters.industries)}`);
   }
 
-  if (filters.regions.length) {
-    const countries = filters.regions.filter((value) => value.length > 2);
-    const states = filters.regions.filter((value) => value.length <= 2);
-    const parts: string[] = [];
-    if (countries.length) parts.push(`${field(a.region)} IN ${soqlIn(countries)}`);
-    if (states.length) parts.push(`${field(a.state)} IN ${soqlIn(states)}`);
-    if (parts.length) clauses.push("(" + parts.join(" OR ") + ")");
-  }
+  const countries = [...new Set([...filters.regions, ...filters.countries])];
+  if (countries.length) clauses.push(`${field(a.region)} IN ${soqlIn(countries)}`);
+  if (filters.states.length) clauses.push(`${field(a.state)} IN ${soqlIn(filters.states)}`);
+  if (filters.timeZones.length) clauses.push(`${field(a.timeZone)} IN ${soqlIn(filters.timeZones)}`);
+  if (filters.hqRegions.length) clauses.push(`${field(a.hqRegion)} IN ${soqlIn(filters.hqRegions)}`);
 
   return clauses.length ? clauses.join(" AND ") : "";
 }
