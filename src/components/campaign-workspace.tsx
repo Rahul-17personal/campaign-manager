@@ -101,6 +101,8 @@ type SavedCampaignInfo = {
 type CampaignMetadata = {
   objectCreateable: boolean;
   campaignOwner: string;
+  campaignOwnerId: string;
+  campaignOwners: Array<{ id: string; name: string }>;
   fields: Record<string, {
     label: string;
     available: boolean;
@@ -114,6 +116,7 @@ type CampaignMetadata = {
 type CampaignDetailsState = {
   type: string;
   status: string;
+  ownerId: string;
   isActive: boolean;
   startDate: string;
   endDate: string;
@@ -125,10 +128,12 @@ type CampaignDetailsState = {
   actualCost: string;
   expectedResponse: string;
   expectedRevenue: string;
+  numSent: string;
 };
 const initialCampaignDetails: CampaignDetailsState = {
   type: "",
   status: "",
+  ownerId: "",
   isActive: true,
   startDate: "",
   endDate: "",
@@ -140,6 +145,7 @@ const initialCampaignDetails: CampaignDetailsState = {
   actualCost: "",
   expectedResponse: "",
   expectedRevenue: "",
+  numSent: "",
 };
 
 type CampaignSyncResult = {
@@ -298,6 +304,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           setCampaignDetails((previous) => ({
             ...previous,
             status: previous.status || (statusOptions.find((option) => option.value === "Planned")?.value ?? statusOptions[0]?.value ?? ""),
+            ownerId: previous.ownerId || metadata.campaignOwnerId,
             currencyIsoCode: previous.currencyIsoCode || (currencyOptions.length === 1 ? currencyOptions[0].value : ""),
           }));
         }
@@ -824,6 +831,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           campaignDetails: {
             type: campaignDetails.type,
             status: campaignDetails.status,
+            ownerId: campaignMetadata?.fields.OwnerId?.available ? (campaignDetails.ownerId || undefined) : undefined,
             isActive: campaignDetails.isActive,
             startDate: campaignDetails.startDate || undefined,
             endDate: campaignDetails.endDate || undefined,
@@ -835,6 +843,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             actualCost: campaignDetails.actualCost.trim() === "" ? undefined : Number(campaignDetails.actualCost),
             expectedResponse: campaignDetails.expectedResponse.trim() === "" ? undefined : Number(campaignDetails.expectedResponse),
             expectedRevenue: campaignDetails.expectedRevenue.trim() === "" ? undefined : Number(campaignDetails.expectedRevenue),
+            numSent: campaignDetails.numSent.trim() === "" ? undefined : Number(campaignDetails.numSent),
           },
           filters: {
             team: filters.team,
