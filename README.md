@@ -43,14 +43,16 @@ The defaults are standard Salesforce fields. Configure custom mappings in `.env`
 | Account team | Not configured | `SF_ACCOUNT_TEAM_FIELD` |
 | Account campaign type | Not configured | `SF_ACCOUNT_CAMPAIGN_TYPE_FIELD` |
 | Account industry | `Industry` | `SF_ACCOUNT_INDUSTRY_FIELD` |
-| Account region/country | `BillingCountry` | `SF_ACCOUNT_REGION_FIELD` |
-| Account state | `BillingState` | `SF_ACCOUNT_STATE_FIELD` |
+| Account country | `Country__c` | `SF_ACCOUNT_REGION_FIELD` |
+| Account state | `State__c` | `SF_ACCOUNT_STATE_FIELD` |
+| Account time zone | `Time_zone__c` | `SF_ACCOUNT_TIME_ZONE_FIELD` |
+| Account HQ region | `Account_HQ_Region_c__c` | `SF_ACCOUNT_HQ_REGION_FIELD` |
 | Account owner | `OwnerId` | `SF_ACCOUNT_OWNER_FIELD` |
 | Contact parent Account | `AccountId` | `SF_CONTACT_ACCOUNT_FIELD` |
 | Contact email / phone | `Email` / `Phone` | `SF_CONTACT_EMAIL_FIELD` / `SF_CONTACT_PHONE_FIELD` |
 | Email opt-out / Do Not Call | `HasOptedOutOfEmail` / `DoNotCall` | `SF_CONTACT_OPT_OUT_FIELD` / `SF_CONTACT_DO_NOT_CALL_FIELD` |
 
-**Important:** The current first pass assumes region values longer than two characters are countries and two-character values are states. For production, supply the exact region-to-country/state map and the actual team/campaign-type model (Account fields, Account owner, or another relation). Team and campaign type filters are intentionally not applied if their field mapping is unset.
+Country, state, time zone and Account HQ region are independent exact-match Account filters. Enter one or more values in each field, separated by commas. Filters across fields are combined with AND; multiple values within the same field are combined with IN (OR). Team and campaign type filters are intentionally not applied if their field mapping is unset.
 
 ## Prerequisites
 
