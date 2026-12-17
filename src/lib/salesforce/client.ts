@@ -48,6 +48,15 @@ export class SalesforceClient {
     return this.request<QueryResponse<T>>(`/services/data/${env.SALESFORCE_API_VERSION}/query?q=${encodeURIComponent(soql)}`);
   }
 
+  async describeObject(objectName: string): Promise<{ fields: Array<{ name: string; label: string }> }> {
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
+      throw new Error("Invalid Salesforce object API name.");
+    }
+    return this.request<{ fields: Array<{ name: string; label: string }> }>(
+      `/services/data/${env.SALESFORCE_API_VERSION}/sobjects/${objectName}/describe`,
+    );
+  }
+
   async queryAllPages<T extends SfRecord>(soql: string, maxRecords = 5000): Promise<T[]> {
     const first = await this.query<T>(soql);
     const records = [...first.records];
