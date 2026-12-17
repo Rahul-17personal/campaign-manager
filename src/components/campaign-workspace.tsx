@@ -302,6 +302,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     setAccountOverview(null);
     setSelected([]);
     setSelectedAccountIds([]);
+    setAccountListFilters(initialAccountListFilters);
     try {
       const params = buildFilterParams();
       const response = await fetch("/api/accounts/overview?" + params.toString());
