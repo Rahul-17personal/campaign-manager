@@ -16,7 +16,12 @@ const querySchema = z.object({
   team: z.string().max(100).default(""),
   campaignType: z.string().max(100).default(""),
   lookbackDays: z.coerce.number().int().min(1).max(730).default(90),
+  // Legacy region parameter is accepted as a country alias for older clients.
   region: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  country: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  state: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  timeZone: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+  hqRegion: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   industry: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
   accountId: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).max(50).default([]),
 });
@@ -46,9 +51,7 @@ export async function GET(request: NextRequest) {
       page = await readContactSearchCursor<ContactSearchRecord>(cursorId, auth.user.id, client);
       // Cursor pages use the same fixed field mapping as the search that created the
       // query locator. Rebuild mapping from the signed-in user's current Contact describe.
-      const prepared = await prepareContactSearch(client, {
-        team: "", campaignType: "", regions: [], industries: [], lookbackDays,
-      });
+      const prepared = await prepareContactSearch(client, campaignFilterSchema.parse({ lookbackDays }));
       fields = prepared.fields;
       warnings = prepared.warnings;
     } else {
@@ -57,6 +60,10 @@ export async function GET(request: NextRequest) {
         campaignType: request.nextUrl.searchParams.get("campaignType") ?? "",
         lookbackDays: request.nextUrl.searchParams.get("lookbackDays") ?? "90",
         region: request.nextUrl.searchParams.getAll("region"),
+        country: request.nextUrl.searchParams.getAll("country"),
+        state: request.nextUrl.searchParams.getAll("state"),
+        timeZone: request.nextUrl.searchParams.getAll("timeZone"),
+        hqRegion: request.nextUrl.searchParams.getAll("hqRegion"),
         industry: request.nextUrl.searchParams.getAll("industry"),
         accountId: request.nextUrl.searchParams.getAll("accountId"),
       });
@@ -69,6 +76,10 @@ export async function GET(request: NextRequest) {
         campaignType: parsed.data.campaignType,
         lookbackDays,
         regions: parsed.data.region,
+        countries: parsed.data.country,
+        states: parsed.data.state,
+        timeZones: parsed.data.timeZone,
+        hqRegions: parsed.data.hqRegion,
         industries: parsed.data.industry,
       });
       const prepared = await prepareContactSearch(client, filters);
