@@ -5,7 +5,7 @@ import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 import { evaluateContactEligibility } from "@/lib/campaigns/contact-eligibility";
 import { calculateEngagement } from "@/lib/salesforce/engagement";
-import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/validate-email-selection";
+import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 
 export const runtime = "nodejs";
 
