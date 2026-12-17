@@ -794,6 +794,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       setNotice("Enter a campaign name before saving.");
       return;
     }
+    if (!campaignMetadata?.objectCreateable || !campaignDetails.type || !campaignDetails.status) {
+      setNotice("Load Salesforce Campaign fields and select both Campaign Type and Status before saving.");
+      return;
+    }
     if (!selected.length || selected.length > MAX_CAMPAIGN_CONTACTS) {
       setNotice(`Select between 1 and ${MAX_CAMPAIGN_CONTACTS} Contacts for this batch.`);
       return;
@@ -814,6 +818,20 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
           name: campaignName.trim(),
           contactIds: selected,
           lookbackDays: filters.lookbackDays,
+          campaignDetails: {
+            type: campaignDetails.type,
+            status: campaignDetails.status,
+            isActive: campaignDetails.isActive,
+            startDate: campaignDetails.startDate || undefined,
+            endDate: campaignDetails.endDate || undefined,
+            description: campaignDetails.description || undefined,
+            parentId: campaignDetails.parentId || undefined,
+            currencyIsoCode: campaignDetails.currencyIsoCode || undefined,
+            budgetedCost: campaignDetails.budgetedCost.trim() === "" ? undefined : Number(campaignDetails.budgetedCost),
+            actualCost: campaignDetails.actualCost.trim() === "" ? undefined : Number(campaignDetails.actualCost),
+            expectedResponse: campaignDetails.expectedResponse.trim() === "" ? undefined : Number(campaignDetails.expectedResponse),
+            expectedRevenue: campaignDetails.expectedRevenue.trim() === "" ? undefined : Number(campaignDetails.expectedRevenue),
+          },
           filters: {
             team: filters.team,
             campaignType: filters.campaignType,
@@ -1215,7 +1233,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                     className="primary-button campaign-save-button"
                     type="button"
                     onClick={saveCampaign}
-                    disabled={savingCampaign || syncingCampaign || !campaignName.trim() || selected.length === 0 || selected.length > MAX_CAMPAIGN_CONTACTS || !emailEligibility?.verificationAvailable || emailEligibility.eligibleIds.length !== selected.length}
+                    disabled={savingCampaign || syncingCampaign || campaignMetadataLoading || !campaignMetadata?.objectCreateable || !campaignName.trim() || !campaignDetails.type || !campaignDetails.status || selected.length === 0 || selected.length > MAX_CAMPAIGN_CONTACTS || !emailEligibility?.verificationAvailable || emailEligibility.eligibleIds.length !== selected.length}
                   >
                     {savingCampaign ? <RefreshCw size={15} className="spin" /> : <Check size={15} />}
                     {savingCampaign ? "Saving campaign..." : "Save campaign"}
