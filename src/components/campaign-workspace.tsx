@@ -850,20 +850,22 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                     <option value="not-engaged-asc">Fewest non-engaged contacts</option>
                   </select>
                 </label>
-                <div className="account-range-filter account-range-total">
-                  <span>Total contacts</span>
-                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minContacts} onChange={(event) => updateAccountListFilter("minContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
-                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxContacts} onChange={(event) => updateAccountListFilter("maxContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
-                </div>
-                <div className="account-range-filter account-range-engaged">
-                  <span>Engaged contacts</span>
-                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minEngaged} onChange={(event) => updateAccountListFilter("minEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
-                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxEngaged} onChange={(event) => updateAccountListFilter("maxEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
-                </div>
-                <div className="account-range-filter account-range-not-engaged">
-                  <span>Not engaged contacts</span>
-                  <input type="number" min="0" placeholder="Min" value={accountListFilters.minNotEngaged} onChange={(event) => updateAccountListFilter("minNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
-                  <input type="number" min="0" placeholder="Max" value={accountListFilters.maxNotEngaged} onChange={(event) => updateAccountListFilter("maxNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                <div className="account-range-filters-left">
+                  <div className="account-range-filter account-range-total">
+                    <span>Total contacts</span>
+                    <input type="number" min="0" placeholder="Min" value={accountListFilters.minContacts} onChange={(event) => updateAccountListFilter("minContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                    <input type="number" min="0" placeholder="Max" value={accountListFilters.maxContacts} onChange={(event) => updateAccountListFilter("maxContacts", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  </div>
+                  <div className="account-range-filter account-range-engaged">
+                    <span>Engaged contacts</span>
+                    <input type="number" min="0" placeholder="Min" value={accountListFilters.minEngaged} onChange={(event) => updateAccountListFilter("minEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                    <input type="number" min="0" placeholder="Max" value={accountListFilters.maxEngaged} onChange={(event) => updateAccountListFilter("maxEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  </div>
+                  <div className="account-range-filter account-range-not-engaged">
+                    <span>Not engaged contacts</span>
+                    <input type="number" min="0" placeholder="Min" value={accountListFilters.minNotEngaged} onChange={(event) => updateAccountListFilter("minNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                    <input type="number" min="0" placeholder="Max" value={accountListFilters.maxNotEngaged} onChange={(event) => updateAccountListFilter("maxNotEngaged", event.target.value)} disabled={accountOverview.metricsStatus !== "completed"} />
+                  </div>
                 </div>
               </div>
               {accountOverview.metricsStatus !== "completed" && <small className="account-filter-hint">Contact-count filters become available after the full engagement calculation finishes.</small>}
