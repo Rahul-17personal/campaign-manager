@@ -23,7 +23,6 @@ type AccountOverviewRow = {
 type AccountListFilters = {
   search: string;
   industry: string;
-  country: string;
   states: string[];
   timeZones: string[];
   hqRegions: string[];
@@ -36,7 +35,7 @@ type AccountListFilters = {
   sortBy: "name" | "contacts-desc" | "contacts-asc" | "engaged-desc" | "engaged-asc" | "not-engaged-desc" | "not-engaged-asc";
 };
 const initialAccountListFilters: AccountListFilters = {
-  search: "", industry: "", country: "", states: [], timeZones: [], hqRegions: [],
+  search: "", industry: "", states: [], timeZones: [], hqRegions: [],
   minContacts: "", maxContacts: "",
   minEngaged: "", maxEngaged: "",
   minNotEngaged: "", maxNotEngaged: "",
@@ -187,7 +186,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       const accountRegion = [account.region, account.state].filter(Boolean).join(", ");
       if (term && ![account.name, account.industry, accountRegion, account.timeZone, account.hqRegion].some((value) => value.toLowerCase().includes(term))) return false;
       if (accountListFilters.industry && account.industry !== accountListFilters.industry) return false;
-      if (accountListFilters.country && account.region !== accountListFilters.country) return false;
       if (accountListFilters.states.length && !accountListFilters.states.includes(account.state)) return false;
       if (accountListFilters.timeZones.length && !accountListFilters.timeZones.includes(account.timeZone)) return false;
       if (accountListFilters.hqRegions.length && !accountListFilters.hqRegions.includes(account.hqRegion)) return false;
@@ -785,13 +783,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   <select value={accountListFilters.industry} onChange={(event) => updateAccountListFilter("industry", event.target.value)}>
                     <option value="">All industries</option>
                     {[...new Set(accountOverview.accounts.map((account) => account.industry).filter(Boolean))].sort().map((industry) => <option key={industry} value={industry}>{industry}</option>)}
-                  </select>
-                </label>
-                <label className="account-filter-field">
-                  <span>Country</span>
-                  <select value={accountListFilters.country} onChange={(event) => updateAccountListFilter("country", event.target.value)}>
-                    <option value="">All countries</option>
-                    {countryOptions.map((country) => <option key={country} value={country}>{country}</option>)}
                   </select>
                 </label>
                 <MultiSelectDropdown
