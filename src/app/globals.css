@@ -1400,3 +1400,41 @@
   .calling-queue-dialog{width:100%;height:100dvh;max-height:100dvh;border-radius:0}
   .calling-queue-header{padding:14px}
 }
+
+.calling-queue-orum-guide{
+  display:grid;gap:6px;margin:12px 18px;padding:13px 14px;
+  border:1px solid #dce5fb;border-radius:9px;background:#f4f7ff;color:#536783
+}
+.calling-queue-orum-guide>div{display:flex;align-items:center;gap:7px;color:#3454a8;font-size:10px}
+.calling-queue-orum-guide p{margin:0;font-size:9px;line-height:1.65}
+.calling-queue-orum-guide p code{
+  padding:2px 4px;border-radius:4px;background:#e8eefc;color:#3454a8;font-size:8px
+}
+.calling-queue-orum-guide>small{color:#8995aa;font-size:8px;line-height:1.5}
+.calling-queue-history{
+  margin:14px 18px 18px;border:1px solid #e6ebf3;border-radius:9px;background:#fff;overflow:hidden
+}
+.calling-queue-history-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 13px;border-bottom:1px solid #edf1f6;background:#fbfcff
+}
+.calling-queue-history-heading>div{display:flex;align-items:center;gap:7px;color:#51647e;font-size:10px}
+.calling-queue-history-heading>span{color:#8a96a8;font-size:8px}
+.calling-queue-history-list{display:grid}
+.calling-queue-history-list article{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 13px;border-bottom:1px solid #eff2f6
+}
+.calling-queue-history-list article:last-child{border-bottom:0}
+.calling-queue-history-main{display:grid;gap:3px;min-width:0}
+.calling-queue-history-main>strong{color:#33445d;font-size:10px}
+.calling-queue-history-main>span{color:#5d6e85;font-size:9px}
+.calling-queue-history-main>small{color:#96a0af;font-size:8px;line-height:1.4;overflow-wrap:anywhere}
+.calling-queue-history-main>small.calling-history-error{color:#ad5c4d}
+.calling-history-meta{display:grid;justify-items:end;gap:4px;flex:0 0 auto}
+.calling-history-meta>small{color:#8d98a9;font-size:8px}
+.calling-queue-history-empty{padding:17px 13px;margin:0;color:#98a2b1;font-size:9px}
+@media(max-width:700px){
+  .calling-queue-history{margin:10px}
+  .calling-queue-history-list article{align-items:flex-start}
+}
