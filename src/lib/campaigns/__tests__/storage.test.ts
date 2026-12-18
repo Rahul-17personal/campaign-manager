@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import {
   claimLocalCampaignSync,
+  claimLocalOrumCallEvent,
+  completeLocalOrumCallEvent,
   createLocalCampaign,
   listLocalCampaigns,
   updateLocalCampaign,
@@ -103,6 +105,45 @@ describe("local campaign storage", () => {
 
     expect([first, second].filter((result) => result.campaign !== null)).toHaveLength(1);
     expect([first, second].filter((result) => result.conflict)).toHaveLength(1);
+  });
+
+  it("processes Orum dispositions once and updates the Contact call outcome", async () => {
+    const input = campaignInput();
+    const created = await createLocalCampaign({
+      ...input,
+      channel: "CALL",
+      contacts: input.contacts.map((contact) => ({
+        ...contact,
+        channel: "CALL" as const,
+        mobilePhone: "+15550102222",
+      })),
+    });
+    const event = {
+      eventKey: "orum-event-001",
+      salesforceContactId: "003000000000001",
+      occurredAt: "2026-12-18T09:30:00.000Z",
+      receivedAt: "2026-12-18T09:31:00.000Z",
+      disposition: "Meeting Booked",
+      durationSeconds: 86,
+      notes: "Follow up next week.",
+      objections: null,
+      recordingUrl: "https://recording.example.test/1",
+      transcript: null,
+    };
+
+    const firstClaim = await claimLocalOrumCallEvent(created.id, event);
+    const secondClaim = await claimLocalOrumCallEvent(created.id, event);
+    expect(firstClaim.state).toBe("CLAIMED");
+    expect(secondClaim.state).toBe("BUSY");
+
+    const completed = await completeLocalOrumCallEvent(created.id, event.eventKey, "00T000000000001");
+    expect(completed?.contacts[0].callStatus).toBe("COMPLETED");
+    expect(completed?.contacts[0].callAttemptedAt).toBe(event.occurredAt);
+    expect(completed?.contacts[0].callResult).toContain("Meeting Booked");
+
+    const duplicateClaim = await claimLocalOrumCallEvent(created.id, event);
+    expect(duplicateClaim.state).toBe("DUPLICATE");
+    expect((await listLocalCampaigns("00D000000000001", "005000000000001"))[0].orumCallEvents).toHaveLength(1);
   });
 
   it("updates sync state and campaign member IDs without a database", async () => {
