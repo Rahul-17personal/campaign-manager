@@ -12,12 +12,19 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const { campaignId } = await context.params;
 
   try {
-    const [campaign, sender] = await Promise.all([
+    const [campaign, configured] = await Promise.all([
       getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId),
-      verifyPowerAutomateFlow(),
+      Promise.resolve(Boolean(getPowerAutomateEnvironmentSettings())),
     ]);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
-    const configured = Boolean(getPowerAutomateEnvironmentSettings());
+
+    let sender: Awaited<ReturnType<typeof verifyPowerAutomateFlow>> = null;
+    let senderError: string | null = null;
+    try {
+      sender = await verifyPowerAutomateFlow();
+    } catch (error) {
+      senderError = error instanceof Error ? error.message : "Power Automate flow verification failed.";
+    }
 
     const contacts = campaign.contacts.map((contact) => ({
       id: contact.salesforceContactId,
@@ -44,7 +51,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         email: sender.senderEmail,
         displayName: sender.displayName,
         provider: "Power Automate",
-      } : { connected: false, configured, email: null, displayName: null, provider: "Power Automate" },
+      } : { connected: false, configured, email: null, displayName: null, provider: "Power Automate", error: senderError },
       batchLimit: 50,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
