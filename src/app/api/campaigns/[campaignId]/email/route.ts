@@ -12,15 +12,14 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const { campaignId } = await context.params;
 
   try {
-    const [campaign, configured] = await Promise.all([
-      getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId),
-      Promise.resolve(Boolean(getPowerAutomateEnvironmentSettings())),
-    ]);
+    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
 
+    let configured = false;
     let sender: Awaited<ReturnType<typeof verifyPowerAutomateFlow>> = null;
     let senderError: string | null = null;
     try {
+      configured = Boolean(getPowerAutomateEnvironmentSettings());
       sender = await verifyPowerAutomateFlow();
     } catch (error) {
       senderError = error instanceof Error ? error.message : "Power Automate flow verification failed.";
