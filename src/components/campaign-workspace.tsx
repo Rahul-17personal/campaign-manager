@@ -1176,7 +1176,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
             </div>
             <p className="eligibility-policy-note">
-              Eligibility excludes Contacts with logged email, call or other task activity within the selected {filters.lookbackDays}-day engagement window.
+              Eligibility excludes Contacts with logged email, call or other task activity within the selected {filters.lookbackDays}-day engagement window. Calling additionally requires Salesforce MobilePhone and an explicitly false Do Not Call flag.
             </p>
             <div className="selection-summary-grid">
               <div className="selection-summary-item">
@@ -1205,7 +1205,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
                 </button>
                 <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
-                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
+                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility (MobilePhone)"}
                 </button>
               </div>
               <div className="result-secondary-tools">
@@ -1257,10 +1257,10 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 setSelected(selected.filter((id) => !visibleContacts.some((contact) => contact.id === id)));
                 setNotice("Deselected the visible Contacts.");
               }
-            }} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
+            }} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>MOBILE PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
               {visibleContacts.map((contact) => {
                 const account = result.accounts.find((a) => a.id === contact.accountId);
-                return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} disabled={!selected.includes(contact.id) && selected.length >= MAX_CAMPAIGN_CONTACTS} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.phone || "—"}</span>{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
+                return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} disabled={!selected.includes(contact.id) && selected.length >= MAX_CAMPAIGN_CONTACTS} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.mobilePhone || "—"}</span>{!contact.mobilePhone && <span className="mini-warning">No mobile</span>}{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
               })}
               {!visibleContacts.length && <tr><td colSpan={7} className="empty-state">No contacts match this view. Try another filter.</td></tr>}
             </tbody></table></div>
