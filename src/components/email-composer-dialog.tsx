@@ -26,7 +26,7 @@ type CampaignEmailData = {
     lookbackDays: number;
     contacts: Recipient[];
   };
-  sender: { connected: boolean; email: string | null; displayName: string | null; provider: "Power Automate"; connectedAt: string | null };
+  sender: { connected: boolean; configured: boolean; email: string | null; displayName: string | null; provider: "Power Automate" };
   batchLimit: number;
 };
 type Draft = { subject: string; html: string; plainText: string; source: "claude" | "industry-template"; industries: string[] };
@@ -101,10 +101,7 @@ export function EmailComposerDialog({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
-  const [flowUrl, setFlowUrl] = useState("");
-  const [flowSharedSecret, setFlowSharedSecret] = useState("");
-  const [showFlowSetup, setShowFlowSetup] = useState(false);
-  const [connectingFlow, setConnectingFlow] = useState(false);
+  const [checkingSender, setCheckingSender] = useState(false);
 
   const refreshData = useCallback(async () => {
     const response = await fetch("/api/campaigns/" + encodeURIComponent(campaignId) + "/email", { cache: "no-store" });
@@ -152,10 +149,7 @@ export function EmailComposerDialog({
         const details = await refreshData();
         const first = details.campaign.contacts.find((contact) => contact.status === "NOT_SENT" || contact.status === "FAILED");
         if (first) setPreviewContactId(first.id);
-        if (!cancelled) {
-          setShowFlowSetup(!details.sender.connected);
-          await generateDraft("");
-        }
+        if (!cancelled) await generateDraft("");
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not open the email composer.");
       } finally {
@@ -237,52 +231,20 @@ export function EmailComposerDialog({
     return value.split(/[;,\n]/).map((item) => item.trim()).filter(Boolean);
   }
 
-  async function connectPowerAutomate() {
-    if (!flowUrl.trim() || !flowSharedSecret.trim()) {
-      setError("Paste your Power Automate HTTP trigger URL and shared secret.");
-      return;
-    }
-    setConnectingFlow(true);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch("/api/power-automate/connection", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ flowUrl: flowUrl.trim(), sharedSecret: flowSharedSecret }),
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Power Automate flow verification failed.");
-      setFlowUrl("");
-      setFlowSharedSecret("");
-      setShowFlowSetup(false);
-      await refreshData();
-      setNotice("Power Automate is connected. Emails will be sent from " + (result.connection?.senderEmail || "your Outlook connection") + ".");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Power Automate flow verification failed.");
-    } finally {
-      setConnectingFlow(false);
-    }
-  }
-
-  async function disconnectPowerAutomate() {
-    setConnectingFlow(true);
+  async function refreshPowerAutomateSender() {
+    setCheckingSender(true);
     setError("");
     try {
-      const response = await fetch("/api/power-automate/connection", {
-        method: "DELETE",
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Power Automate could not be disconnected.");
-      await refreshData();
-      setShowFlowSetup(true);
-      setNotice("Power Automate connection removed for this Salesforce user.");
+      const details = await refreshData();
+      if (details.sender.connected) {
+        setNotice("Power Automate detected the Outlook sender: " + details.sender.email + ".");
+      } else {
+        setNotice("No active Power Automate sender was detected. Check the .env settings and flow run history.");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Power Automate could not be disconnected.");
+      setError(e instanceof Error ? e.message : "Power Automate sender could not be detected.");
     } finally {
-      setConnectingFlow(false);
+      setCheckingSender(false);
     }
   }
 
@@ -353,42 +315,23 @@ export function EmailComposerDialog({
             <div className="email-composer-from-row">
               <div className="email-composer-from">
                 <span>From · Power Automate / Outlook</span>
-                <strong>{data?.sender.email || "Power Automate flow not connected"}</strong>
-                {data?.sender.connected && <small><CheckCircle2 size={12} /> Verified flow · uses this user's Outlook connection</small>}
+                <strong>{data?.sender.email || "Outlook sender not detected"}</strong>
+                {data?.sender.connected ? (
+                  <small><CheckCircle2 size={12} /> Automatically detected from the flow's Microsoft 365 Outlook connection</small>
+                ) : (
+                  <small>{data?.sender.configured
+                    ? "Flow URL and secret are configured, but the flow did not return an Outlook profile."
+                    : "Add POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET to .env, then restart the app."}</small>
+                )}
               </div>
-              {data?.sender.connected && !showFlowSetup && (
-                <div className="email-flow-actions">
-                  <button className="secondary-button" type="button" onClick={() => setShowFlowSetup(true)} disabled={connectingFlow || sending}>Change flow</button>
-                  <button className="secondary-button" type="button" onClick={() => void disconnectPowerAutomate()} disabled={connectingFlow || sending}>Disconnect</button>
-                </div>
-              )}
+              <div className="email-flow-actions">
+                <button className="secondary-button" type="button" onClick={() => void refreshPowerAutomateSender()} disabled={checkingSender || sending}>
+                  {checkingSender ? <RefreshCw size={13} className="spin" /> : <RefreshCw size={13} />}
+                  {checkingSender ? "Checking..." : "Refresh sender"}
+                </button>
+                <a className="secondary-button" href="https://github.com/Rahul-17personal/campaign-manager/blob/main/docs/POWER_AUTOMATE.md" target="_blank" rel="noreferrer">Setup guide</a>
+              </div>
             </div>
-            {showFlowSetup && (
-              <section className="email-power-automate-panel">
-                <div className="email-power-automate-heading">
-                  <div><strong><Send size={14} /> Connect your Power Automate flow</strong><small>Create this flow while signed into the Microsoft 365 mailbox you want to send from.</small><small className="email-power-automate-license-note">The HTTP Request trigger may require Power Automate Premium licensing. Check your organization's plan before creating the flow.</small></div>
-                  <span>One setup per Salesforce user</span>
-                </div>
-                <label className="email-power-automate-field">
-                  <span>Power Automate HTTP trigger URL</span>
-                  <textarea value={flowUrl} onChange={(event) => setFlowUrl(event.target.value)} rows={2} placeholder="Paste the URL from 'When an HTTP request is received'..." autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-                </label>
-                <label className="email-power-automate-field">
-                  <span>Shared secret</span>
-                  <input type="password" value={flowSharedSecret} onChange={(event) => setFlowSharedSecret(event.target.value)} placeholder="The same secret configured in your flow condition" autoComplete="new-password" />
-                </label>
-                <div className="email-power-automate-footer">
-                  <small>The URL and secret are encrypted in your local .local-data folder. Do not share either value or commit them to GitHub. <a href="https://github.com/Rahul-17personal/campaign-manager/blob/main/docs/POWER_AUTOMATE.md" target="_blank" rel="noreferrer">Open the Power Automate setup guide</a>.</small>
-                  <div>
-                    {data?.sender.connected && <button className="secondary-button" type="button" onClick={() => setShowFlowSetup(false)} disabled={connectingFlow}>Cancel</button>}
-                    <button className="primary-button" type="button" onClick={() => void connectPowerAutomate()} disabled={connectingFlow || !flowUrl.trim() || flowSharedSecret.trim().length < 24}>
-                      {connectingFlow ? <RefreshCw size={14} className="spin" /> : <CheckCircle2 size={14} />}
-                      {connectingFlow ? "Verifying flow..." : "Verify & connect"}
-                    </button>
-                  </div>
-                </div>
-              </section>
-            )}
 
             <div className="email-composer-layout">
               <div className="email-composer-main">
