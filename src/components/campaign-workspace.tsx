@@ -908,7 +908,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       <div className="workspace-label">WORKSPACE</div>
       <a className="nav-link active"><Search size={17} /> Discover contacts</a>
       <a className="nav-link" href="/campaigns"><Mail size={17} /> Email campaigns</a>
-      <a className="nav-link disabled"><Phone size={17} /> Calling campaigns <span className="soon">Soon</span></a>
+      <a className="nav-link" href="/calling-campaigns"><Phone size={17} /> Calling campaigns</a>
       <div className="sidebar-bottom">
         <div className="help-link"><CircleHelp size={16} /> Help & setup</div>
         <div className="user-chip"><div className="avatar">{username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{username}</strong><small>Salesforce connected</small></div><button className="logout" onClick={logout} title="Sign out"><ArrowRight size={15} /></button></div>
