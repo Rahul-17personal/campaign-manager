@@ -70,10 +70,16 @@ export async function logOrumCallToSalesforce(
     }
   }
 
+  const completedStatus = (byName.get("Status")?.picklistValues ?? [])
+    .find((item) => item.active && item.value.toLowerCase() === "completed")?.value;
+  if (!completedStatus) {
+    throw new Error("Salesforce Task Status must contain an active Completed value so Orum calls are logged as completed activities.");
+  }
+
   const values: Record<string, unknown> = {
     Subject: ("[Orum] " + campaign.name + " — " + call.disposition).slice(0, 255),
     WhoId: call.salesforceContactId,
-    Status: availablePicklistValue(byName.get("Status"), "Completed") ?? "Completed",
+    Status: completedStatus,
   };
   const taskType = availablePicklistValue(byName.get("Type"), "Call");
   if (byName.get("Type")?.createable && taskType) values.Type = taskType;
