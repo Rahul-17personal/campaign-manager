@@ -4,6 +4,7 @@ import { apiUser } from "@/lib/auth/api-user";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-selection";
+import { validateCallCampaignSelection } from "@/lib/campaigns/validate-call-selection";
 import { buildSalesforceCampaignFields, campaignDetailsSchema } from "@/lib/campaigns/campaign-fields";
 import { createLocalCampaign, listLocalCampaigns } from "@/lib/campaigns/storage";
 import { SalesforceClient } from "@/lib/salesforce/client";
@@ -13,6 +14,7 @@ export const runtime = "nodejs";
 
 const createSchema = z.object({
   name: z.string().trim().min(2).max(80),
+  channel: z.enum(["EMAIL", "CALL"]).default("EMAIL"),
   contactIds: z.array(z.string().regex(/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/)).min(1).max(MAX_CAMPAIGN_CONTACTS),
   lookbackDays: z.number().int().min(1).max(730).default(90),
   filters: z.unknown().optional(),
@@ -28,11 +30,19 @@ export async function GET(request: NextRequest) {
   if (auth.response || !auth.user) return auth.response;
 
   try {
-    const campaigns = await listLocalCampaigns(auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const requestedChannel = request.nextUrl.searchParams.get("channel");
+    if (requestedChannel && requestedChannel !== "EMAIL" && requestedChannel !== "CALL") {
+      return NextResponse.json({ error: "Channel must be EMAIL or CALL." }, { status: 400 });
+    }
+    const storedCampaigns = await listLocalCampaigns(auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const campaigns = requestedChannel
+      ? storedCampaigns.filter((campaign) => (campaign.channel ?? "EMAIL") === requestedChannel)
+      : storedCampaigns;
     return NextResponse.json({
       campaigns: campaigns.map((campaign) => ({
         id: campaign.id,
         name: campaign.name,
+        channel: campaign.channel ?? "EMAIL",
         status: campaign.status,
         salesforceSyncStatus: campaign.salesforceSyncStatus,
         salesforceCampaignId: campaign.salesforceCampaignId,
@@ -44,6 +54,10 @@ export async function GET(request: NextRequest) {
         emailUnknownCount: campaign.contacts.filter((contact) => contact.emailSendStatus === "UNKNOWN" || contact.emailSendStatus === "SENDING").length,
         emailRemainingCount: campaign.contacts.filter((contact) => contact.emailSendStatus === "NOT_SENT" || contact.emailSendStatus === "FAILED").length,
         emailSendStatus: campaign.emailSendStatus ?? "NOT_STARTED",
+        callReadyCount: campaign.contacts.filter((contact) => (contact.callStatus ?? "NOT_STARTED") === "NOT_STARTED" || contact.callStatus === "FAILED").length,
+        callCompletedCount: campaign.contacts.filter((contact) => contact.callStatus === "COMPLETED").length,
+        callFailedCount: campaign.contacts.filter((contact) => contact.callStatus === "FAILED").length,
+        callSkippedCount: campaign.contacts.filter((contact) => contact.callStatus === "SKIPPED").length,
         createdAt: campaign.createdAt,
         updatedAt: campaign.updatedAt,
         salesforceSyncedAt: campaign.salesforceSyncedAt,
@@ -74,7 +88,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { name, contactIds, lookbackDays } = parsed.data;
+    const { name, channel, contactIds, lookbackDays } = parsed.data;
     const campaignDetailsResult = campaignDetailsSchema.safeParse(parsed.data.campaignDetails);
     if (!campaignDetailsResult.success) {
       return NextResponse.json({ error: "Campaign details are invalid.", issues: campaignDetailsResult.error.issues }, { status: 400 });
@@ -87,16 +101,21 @@ export async function POST(request: NextRequest) {
 
     const client = await SalesforceClient.forUser(auth.user.id);
     const salesforceFields = await buildSalesforceCampaignFields(client, campaignDetailsResult.data);
-    const validation = await validateEmailCampaignSelection(client, contactIds, lookbackDays);
+    const validation = channel === "CALL"
+      ? await validateCallCampaignSelection(client, contactIds, lookbackDays)
+      : await validateEmailCampaignSelection(client, contactIds, lookbackDays);
     if (validation.excluded.length || validation.eligibleContacts.length !== contactIds.length) {
       return NextResponse.json({
-        error: "Campaign was not saved because one or more selected Contacts are no longer email-eligible. Remove the excluded Contacts and run the check again.",
+        error: channel === "CALL"
+          ? "Calling campaign was not saved because one or more selected Contacts no longer have a verified mobile number and callable status. Remove excluded Contacts and run calling eligibility again."
+          : "Campaign was not saved because one or more selected Contacts are no longer email-eligible. Remove the excluded Contacts and run the check again.",
         eligibleCount: validation.eligibleContacts.length,
         excluded: validation.excluded,
       }, { status: 409 });
     }
 
     const campaign = await createLocalCampaign({
+      channel,
       ownerSalesforceOrgId: auth.user.salesforceOrgId,
       ownerSalesforceUserId: auth.user.salesforceUserId,
       name,
@@ -137,10 +156,11 @@ export async function POST(request: NextRequest) {
         accountIndustry: contact.accountIndustry,
         email: contact.email,
         phone: contact.phone,
+        mobilePhone: contact.mobilePhone,
         firstName: contact.firstName,
         lastName: contact.lastName,
         status: "SELECTED" as const,
-        channel: "EMAIL" as const,
+        channel,
         emailEngaged: contact.emailEngaged,
         lastEmailActivityAt: contact.lastEmailActivityAt ? contact.lastEmailActivityAt.toISOString() : null,
         callEngaged: contact.callEngaged,
@@ -151,6 +171,9 @@ export async function POST(request: NextRequest) {
         emailSendStatus: "NOT_SENT",
         emailSentAt: null,
         emailSendError: null,
+        callStatus: "NOT_STARTED",
+        callAttemptedAt: null,
+        callResult: null,
       })),
     });
 
@@ -163,7 +186,7 @@ export async function POST(request: NextRequest) {
         contactCount: campaign.contacts.length,
         createdAt: campaign.createdAt,
       },
-      message: "Saved campaign with " + campaign.contacts.length + " eligible Contacts to local storage. It is ready to sync to Salesforce.",
+      message: "Saved " + (channel === "CALL" ? "calling" : "email") + " campaign with " + campaign.contacts.length + " eligible Contacts to local storage. It is ready to sync to Salesforce.",
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Campaign could not be saved.";
