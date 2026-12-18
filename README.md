@@ -212,31 +212,25 @@ For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm inst
 2. **Phase 2 (implemented):** Save email campaigns (maximum 50 Contacts), sync Salesforce Campaign Members, idempotent retries and saved-campaign listing.
 ## Personalized email sending (local Phase 3)
 
-- A saved campaign exposes **Send email**. The composer opens with one message per Contact, a default industry-aware first-touch draft, CC/BCC, subject, rich-text formatting, personalization tokens, preview-as-recipient, inline photos and file attachments.
+- A saved campaign exposes **Send email**. The composer opens with one message per Contact, a default industry-aware first-touch draft, CC/BCC, subject, rich-text formatting, personalization tokens, recipient preview, photos and file attachments.
 - Default merge tokens are `{{firstName}}`, `{{lastName}}`, `{{fullName}}`, `{{email}}`, `{{accountName}}`, `{{industry}}`, `{{campaignName}}`, and `{{senderName}}`.
-- Claude drafting uses `ANTHROPIC_API_KEY` server-side only. With no key, a generic industry-aware starter draft still loads; custom prompt-based drafting requires the key.
-- Sending requires each Salesforce user to connect their own Microsoft 365 mailbox once. The app uses delegated Microsoft Graph `Mail.Send`, not SMTP or the Salesforce access token. Tokens are encrypted with `TOKEN_ENCRYPTION_KEY` and stored in the ignored local `.local-data/microsoft-mailboxes.json` file.
-- The send API sends one separate message per Contact, rechecks Salesforce email opt-out and recent engagement immediately before sending, enforces the 50-Contact batch cap, and tracks accepted/failed/skipped/uncertain results locally. Uncertain responses are not automatically retried; check Outlook Sent Items first.
-- Inline images and attachments use the Graph simple attachment request in this local version: maximum 8 files and 2.8 MB combined per message. Larger attachments and upload sessions are not implemented.
-- Microsoft Graph returning HTTP 202 means it accepted the send request; it is not a delivery or inbox-placement confirmation.
-- This is a local single-instance workflow. It does not yet implement a campaign daily sending quota, unsubscribe management/preferences, Salesforce EmailMessage/Task logging, delivery/bounce/open tracking, or scheduled sending. The Calling campaigns page remains a placeholder pending the dialer integration.
+- Claude drafting uses `ANTHROPIC_API_KEY` server-side only. With no key, an industry-aware starter draft still loads; custom prompt-based drafting requires the key.
+- Email delivery uses a per-Salesforce-user Power Automate HTTP flow and the Office 365 Outlook **Send an email (V2)** connector. No Microsoft Entra application registration, Client ID, Client Secret, Microsoft OAuth callback, SMTP password, or direct Graph token is required.
+- Each Salesforce user must configure a Power Automate flow created under the Microsoft 365 account that should send the email. The flow URL and shared secret are encrypted and stored in the ignored local `.local-data/power-automate-connections.json` file, scoped to that Salesforce org/user.
+- The send API sends one separate flow request / Outlook message per Contact, rechecks Salesforce email opt-out and recent engagement immediately before sending, enforces the 50-Contact batch cap, and tracks accepted/failed/skipped/uncertain results locally. Uncertain results are not automatically retried; check the sender's Sent Items first.
+- CC, BCC, HTML body, and file attachments are passed to Power Automate. Photos are sent as file attachments (not inline CID images) using the standard Outlook connector. Maximum 8 files and 2.8 MB combined per message in this local implementation.
+- A successful Power Automate Response means the Outlook connector action completed; it does not prove final inbox delivery. Check the sender's Sent Items.
+- This is a local single-instance workflow. A campaign daily sending quota, unsubscribe management/preferences, Salesforce EmailMessage/Task logging, delivery/bounce/open tracking, and scheduled sending are not implemented yet. Calling campaigns still require a dialer integration.
 
-### Microsoft 365 setup
+### Power Automate setup (no Entra app registration)
 
-1. In Microsoft Entra admin center, register an application for your tenant. Add a **Web** redirect URI exactly matching `http://localhost:3000/api/auth/microsoft/callback`.
-2. Create a client secret and copy its value immediately. Add the delegated Microsoft Graph permissions `User.Read` and `Mail.Send`; request `openid profile offline_access` as the sign-in and refresh-token scopes. Your organization may require an administrator to grant consent.
-3. Put the application values in your local `.env`:
-   ```dotenv
-   MICROSOFT_CLIENT_ID=your-application-client-id
-   MICROSOFT_CLIENT_SECRET=your-client-secret-value
-   MICROSOFT_TENANT_ID=common
-   MICROSOFT_REDIRECT_URI=http://localhost:3000/api/auth/microsoft/callback
-   MICROSOFT_SCOPES=openid profile offline_access User.Read Mail.Send
-   ```
-4. Restart `npm run dev`, open a saved campaign and choose **Send email** → **Connect Outlook**. Sign in with the mailbox that should send the campaign. The connected mailbox is shown in the composer.
-5. For AI prompt drafting, set `ANTHROPIC_API_KEY` in `.env` and restart the dev server.
+Follow [docs/POWER_AUTOMATE.md](docs/POWER_AUTOMATE.md). Create a flow under each sender's Microsoft 365 account with **When an HTTP request is received**, a shared-secret Condition, **Get my profile (V2)**, **Send an email (V2)**, and a Response action. In the Campaign Manager email composer, paste that flow's HTTP URL and the same shared secret, then select **Verify & connect**. The flow's Outlook connection determines the sender mailbox.
 
-3. **Phase 3 (next):** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
+This connector uses the HTTP trigger's legacy **Anyone** mode plus a signed URL and an additional shared-secret header. Your tenant may disable that legacy trigger mode; if it is unavailable, a Power Platform administrator must provide an approved alternative. Keep the URL/secret private and enable secure inputs/outputs on the trigger and Outlook action.
+
+For AI prompt drafting, set `ANTHROPIC_API_KEY` in `.env` and restart the dev server.
+
+3. **Phase 3 (local implementation):** Power Automate per-user Outlook sending, personalized composer, industry-aware AI drafts, per-Contact results and live eligibility recheck. Remaining work includes unsubscribe management, daily quota and Salesforce email activity logging.
 4. **Phase 4:** Orum adapter, dial-list integration, and per-contact outcomes once API docs/credentials are supplied.
 5. **Phase 5:** Optional Reply.io sequence integration behind a disabled feature flag.
 6. **Production hardening:** Redis-backed rate limits, background send queue, observability, AWS deployment configuration, and security review.
@@ -245,7 +239,6 @@ For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm inst
 
 - Salesforce contact retrieval is capped to 5,000 records per account result page; account pagination is supported by the API offset.
 - Rate limiter is an in-memory development guard, not a multi-instance production limiter. Use Redis or another shared store for AWS.
-- Refresh-token rotation, revocation, and expiry must be verified against Connected App policies before production use.
 - Local file storage is intended for one local development instance. It serializes writes within the Node.js process; do not run multiple local app instances against the same JSON file.
 
 ## AWS deployment notes
