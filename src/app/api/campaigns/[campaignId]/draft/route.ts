@@ -18,6 +18,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
+    if ((campaign.channel ?? "EMAIL") !== "EMAIL") {
+      return NextResponse.json({ error: "AI email drafts are only available for Email campaigns." }, { status: 409 });
+    }
     const draft = await draftCampaignEmail(campaign, parsed.data.prompt);
     return NextResponse.json({ draft }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
