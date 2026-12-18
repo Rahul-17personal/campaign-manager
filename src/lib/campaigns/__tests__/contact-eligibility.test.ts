@@ -39,7 +39,7 @@ describe("evaluateContactEligibility", () => {
 
   it("excludes already engaged Contacts from calling eligibility", () => {
     expect(evaluateContactEligibility("call", {
-      phone: "+1 555 0100",
+      mobilePhone: "+1 555 0100",
       doNotCall: false,
       engaged: true,
       engagementWindowDays: 30,
@@ -60,24 +60,24 @@ describe("evaluateContactEligibility", () => {
 
   it("allows calling only when phone is present and Do Not Call is explicitly false", () => {
     expect(evaluateContactEligibility("call", {
-      phone: "+1 555 0100",
+      mobilePhone: "+1 555 0100",
       doNotCall: false,
     })).toEqual({ eligible: true, reasons: [] });
   });
 
   it("fails closed when Do Not Call status cannot be verified", () => {
-    const result = evaluateContactEligibility("call", { phone: "+1 555 0100" });
+    const result = evaluateContactEligibility("call", { mobilePhone: "+1 555 0100" });
     expect(result.eligible).toBe(false);
     expect(result.reasons).toContain("Do Not Call status could not be verified.");
   });
 
   it("excludes missing phone numbers and Do Not Call contacts", () => {
     expect(evaluateContactEligibility("call", {
-      phone: "",
+      mobilePhone: "",
       doNotCall: true,
     })).toEqual({
       eligible: false,
-      reasons: ["Missing phone number.", "Contact is marked Do Not Call."],
+      reasons: ["Missing mobile phone number.", "Contact is marked Do Not Call."],
     });
   });
 });
