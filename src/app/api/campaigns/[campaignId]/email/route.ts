@@ -14,6 +14,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
+    if ((campaign.channel ?? "EMAIL") !== "EMAIL") {
+      return NextResponse.json({ error: "This is a calling campaign. Open it from Calling campaigns instead." }, { status: 409 });
+    }
 
     let configured = false;
     let sender: Awaited<ReturnType<typeof verifyPowerAutomateFlow>> = null;
