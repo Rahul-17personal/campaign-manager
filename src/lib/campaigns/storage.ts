@@ -21,7 +21,7 @@ export type LocalCampaignContact = {
   taskEngaged: boolean;
   lastTaskActivityAt: string | null;
   failureReason: string | null;
-  emailSendStatus: "NOT_SENT" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN";
+  emailSendStatus: "NOT_SENT" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN" | "SKIPPED";
   emailSentAt: string | null;
   emailSendError: string | null;
 };
