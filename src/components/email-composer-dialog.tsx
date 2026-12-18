@@ -26,7 +26,7 @@ type CampaignEmailData = {
     lookbackDays: number;
     contacts: Recipient[];
   };
-  mailbox: { connected: boolean; email: string | null; displayName: string | null };
+  sender: { connected: boolean; email: string | null; displayName: string | null; provider: "Power Automate"; connectedAt: string | null };
   batchLimit: number;
 };
 type Draft = { subject: string; html: string; plainText: string; source: "claude" | "industry-template"; industries: string[] };
@@ -34,12 +34,10 @@ type Attachment = {
   name: string;
   contentType: string;
   contentBytes: string;
-  isInline: boolean;
-  contentId?: string;
   size: number;
 };
 type SendResult = {
-  mailbox: string;
+  senderEmail: string;
   attemptedCount: number;
   acceptedCount: number;
   failedCount: number;
@@ -51,7 +49,7 @@ type SendResult = {
 };
 
 function statusLabel(status: Recipient["status"]) {
-  if (status === "ACCEPTED") return "Accepted by Microsoft 365";
+  if (status === "ACCEPTED") return "Accepted by Outlook via Power Automate";
   if (status === "FAILED") return "Failed";
   if (status === "UNKNOWN") return "Check Sent Items";
   if (status === "SKIPPED") return "Skipped";
@@ -59,30 +57,17 @@ function statusLabel(status: Recipient["status"]) {
   return "Not sent";
 }
 
-function renderPreview(html: string, subject: string, recipient: Recipient, campaignName: string, senderName: string, attachments: Attachment[]) {
-  let rendered = sanitizeEmailHtml(personalizeEmailText(html, {
+function renderPreview(html: string, subject: string, recipient: Recipient, campaignName: string, senderName: string) {
+  const contact = {
     firstName: recipient.name.split(" ")[0] || null,
     lastName: recipient.name.split(" ").slice(1).join(" ") || null,
     email: recipient.email,
     accountName: recipient.accountName,
     accountIndustry: recipient.industry,
-  }, campaignName, senderName));
-  for (const attachment of attachments) {
-    if (!attachment.isInline || !attachment.contentId) continue;
-    rendered = rendered.replaceAll(
-      'src="cid:' + attachment.contentId + '"',
-      'src="data:' + attachment.contentType + ';base64,' + attachment.contentBytes + '"',
-    );
-  }
+  };
   return {
-    subject: personalizeEmailText(subject, {
-      firstName: recipient.name.split(" ")[0] || null,
-      lastName: recipient.name.split(" ").slice(1).join(" ") || null,
-      email: recipient.email,
-      accountName: recipient.accountName,
-      accountIndustry: recipient.industry,
-    }, campaignName, senderName),
-    html: rendered,
+    subject: personalizeEmailText(subject, contact, campaignName, senderName),
+    html: sanitizeEmailHtml(personalizeEmailText(html, contact, campaignName, senderName)),
   };
 }
 
@@ -116,6 +101,10 @@ export function EmailComposerDialog({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
+  const [flowUrl, setFlowUrl] = useState("");
+  const [flowSharedSecret, setFlowSharedSecret] = useState("");
+  const [showFlowSetup, setShowFlowSetup] = useState(false);
+  const [connectingFlow, setConnectingFlow] = useState(false);
 
   const refreshData = useCallback(async () => {
     const response = await fetch("/api/campaigns/" + encodeURIComponent(campaignId) + "/email", { cache: "no-store" });
@@ -163,7 +152,10 @@ export function EmailComposerDialog({
         const details = await refreshData();
         const first = details.campaign.contacts.find((contact) => contact.status === "NOT_SENT" || contact.status === "FAILED");
         if (first) setPreviewContactId(first.id);
-        if (!cancelled) await generateDraft("");
+        if (!cancelled) {
+          setShowFlowSetup(!details.sender.connected);
+          await generateDraft("");
+        }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Could not open the email composer.");
       } finally {
@@ -185,11 +177,11 @@ export function EmailComposerDialog({
   const acceptedCount = recipients.filter((recipient) => recipient.status === "ACCEPTED").length;
   const unknownCount = recipients.filter((recipient) => recipient.status === "UNKNOWN" || recipient.status === "SENDING").length;
   const previewContact = recipients.find((recipient) => recipient.id === previewContactId) ?? sendableRecipients[0] ?? recipients[0];
-  const senderName = data?.mailbox.displayName || "Your account team";
+  const senderName = data?.sender.displayName || "Your account team";
   const preview = useMemo(() => previewContact
-    ? renderPreview(html, subject, previewContact, data?.campaign.name ?? "", senderName, attachments)
+    ? renderPreview(html, subject, previewContact, data?.campaign.name ?? "", senderName)
     : { subject, html: sanitizeEmailHtml(html) },
-  [html, subject, previewContact, data?.campaign.name, senderName, attachments]);
+  [html, subject, previewContact, data?.campaign.name, senderName]);
 
   function runEditorCommand(command: string, value?: string) {
     editorRef.current?.focus();
@@ -201,23 +193,19 @@ export function EmailComposerDialog({
     runEditorCommand("insertText", "{{" + field + "}}");
   }
 
-  async function addFiles(files: FileList | null, inline: boolean) {
+  async function addFiles(files: FileList | null) {
     if (!files?.length) return;
     setError("");
     let totalBytes = attachments.reduce((total, attachment) => total + attachment.size, 0);
     const additions: Attachment[] = [];
     for (const file of Array.from(files)) {
       if (attachments.length + additions.length >= 8) {
-        setError("A message can contain at most 8 images or attachments.");
+        setError("A message can contain at most 8 photos or attachments.");
         break;
       }
       if (file.size > 2_800_000 || totalBytes + file.size > 2_800_000) {
         setError("Keep the combined photo and attachment size under 2.8 MB.");
         break;
-      }
-      if (inline && !file.type.startsWith("image/")) {
-        setError("Only image files can be inserted into the email body.");
-        continue;
       }
       const contentBytes = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -230,32 +218,18 @@ export function EmailComposerDialog({
         reader.onerror = () => reject(new Error("Could not read the selected file."));
         reader.readAsDataURL(file);
       });
-      const contentId = inline ? "cm-image-" + crypto.randomUUID() : undefined;
       additions.push({
         name: file.name,
         contentType: file.type || "application/octet-stream",
         contentBytes,
-        isInline: inline,
-        contentId,
         size: file.size,
       });
       totalBytes += file.size;
-      if (inline && contentId) {
-        editorRef.current?.focus();
-        document.execCommand("insertHTML", false, '<p><img src="cid:' + contentId + '" alt="' + file.name.replace(/[&<>"']/g, "") + '" /></p>');
-        if (editorRef.current) setHtml(editorRef.current.innerHTML);
-      }
     }
     if (additions.length) setAttachments((previous) => [...previous, ...additions]);
   }
 
   function removeAttachment(index: number) {
-    const attachment = attachments[index];
-    if (attachment?.isInline && attachment.contentId) {
-      const tag = '<img[^>]*src="cid:' + attachment.contentId + '"[^>]*>';
-      setHtml((previous) => previous.replace(new RegExp(tag, "g"), ""));
-      if (editorRef.current) editorRef.current.innerHTML = editorRef.current.innerHTML.replace(new RegExp(tag, "g"), "");
-    }
     setAttachments((previous) => previous.filter((_item, itemIndex) => itemIndex !== index));
   }
 
@@ -296,12 +270,12 @@ export function EmailComposerDialog({
     }
   }
 
-  const hasMailbox = Boolean(data?.mailbox.connected);
+  const hasPowerAutomate = Boolean(data?.sender.connected);
   const ccInvalid = parseAddressList(ccText).some((address) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
   const bccInvalid = parseAddressList(bccText).some((address) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
   const totalBytes = attachments.reduce((sum, attachment) => sum + attachment.size, 0);
   const canSend = Boolean(
-    hasMailbox && data && subject.trim() && sanitizeEmailHtml(html)
+    hasPowerAutomate && data && subject.trim() && sanitizeEmailHtml(html)
     && sendableRecipients.length > 0 && !ccInvalid && !bccInvalid && !sending && !loading
     && totalBytes <= 2_800_000,
   );
