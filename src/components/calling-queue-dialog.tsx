@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Clock3, Download, ExternalLink, Phone, RefreshCw, Users, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, Download, Phone, RefreshCw, Users, X } from "lucide-react";
 
 type CallContact = {
   id: string;
