@@ -160,8 +160,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }));
       if (!marked) throw new Error("Campaign disappeared from local storage during email sending.");
 
-      const personalizedSubject = mergeText(subject, currentContact, campaign.name, powerAutomate.connection.displayName);
-      const personalizedHtml = sanitizeEmailHtml(mergeText(sanitizedHtml, currentContact, campaign.name, powerAutomate.connection.displayName));
+      const personalizedSubject = mergeText(subject, currentContact, campaign.name, powerAutomate.displayName);
+      const personalizedHtml = sanitizeEmailHtml(mergeText(sanitizedHtml, currentContact, campaign.name, powerAutomate.displayName));
       const flowAttachments: PowerAutomateAttachment[] = attachments.map((attachment) => ({
         name: attachment.name,
         contentBytes: attachment.contentBytes,
@@ -233,7 +233,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     log("info", "Campaign email batch processed", {
       campaignId,
       salesforceUserId: auth.user.salesforceUserId,
-      senderEmail: powerAutomate.connection.senderEmail,
+      senderEmail: powerAutomate.senderEmail,
       attempted: retryableContacts.length,
       acceptedCount,
       failedCount,
@@ -243,7 +243,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({
       campaignId,
-      senderEmail: powerAutomate.connection.senderEmail,
+      senderEmail: powerAutomate.senderEmail,
       attemptedCount: retryableContacts.length,
       acceptedCount,
       failedCount,
