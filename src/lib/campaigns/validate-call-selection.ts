@@ -42,6 +42,7 @@ export async function validateCallCampaignSelection(
       ...(available.has(fields.email) ? [fields.email] : []),
       ...(available.has(fields.firstName) ? [fields.firstName] : []),
       ...(available.has(fields.lastName) ? [fields.lastName] : []),
+      ...(available.has(fields.title) ? [fields.title] : []),
     ];
     const result = await client.query<SfRecord>(
       `SELECT ${[...new Set(selectedFields)].join(", ")} FROM Contact WHERE Id IN ${soqlIn(batch)}`,
@@ -126,6 +127,7 @@ export async function validateCallCampaignSelection(
       mobilePhone,
       firstName: typeof record[fields.firstName] === "string" ? String(record[fields.firstName]) : null,
       lastName: typeof record[fields.lastName] === "string" ? String(record[fields.lastName]) : null,
+      title: typeof record[fields.title] === "string" ? String(record[fields.title]) : null,
       emailEngaged: Boolean(activity?.emailEngaged),
       lastEmailActivityAt: activity?.lastEmailAt ? new Date(activity.lastEmailAt) : null,
       callEngaged: Boolean(activity?.callEngaged),
