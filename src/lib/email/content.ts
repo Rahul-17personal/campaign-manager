@@ -61,7 +61,7 @@ export function personalizeEmailText(template: string, contact: EmailMergeContac
     industry: contact.accountIndustry || "your industry",
     campaignName,
   };
-  return template.replace(/\{\{\s*(firstName|lastName|fullName|email|accountName|industry|campaignName)\s*\}\}/gi, (_match, key: string) => {
+  return template.replace(/\{\{\s*(firstName|lastName|fullName|email|accountName|industry|campaignName|senderName)\s*\}\}/gi, (_match, key: string) => {
     const actualKey = Object.keys(values).find((candidate) => candidate.toLowerCase() === key.toLowerCase()) ?? "firstName";
     return escapeHtml(values[actualKey]);
   });
