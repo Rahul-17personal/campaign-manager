@@ -24,6 +24,7 @@ export const sfFields = {
     id: "Id", account: checked(env.SF_CONTACT_ACCOUNT_FIELD, "AccountId"),
     email: checked(env.SF_CONTACT_EMAIL_FIELD, "Email"),
     phone: checked(env.SF_CONTACT_PHONE_FIELD, "Phone"),
+    mobilePhone: checked(env.SF_CONTACT_MOBILE_PHONE_FIELD, "MobilePhone"),
     optOut: checked(env.SF_CONTACT_OPT_OUT_FIELD, "HasOptedOutOfEmail"),
     doNotCall: checked(env.SF_CONTACT_DO_NOT_CALL_FIELD, "DoNotCall"),
     firstName: checked(env.SF_CONTACT_FIRST_NAME_FIELD, "FirstName"),
