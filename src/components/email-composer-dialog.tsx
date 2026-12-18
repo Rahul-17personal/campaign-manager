@@ -366,7 +366,7 @@ export function EmailComposerDialog({
             {showFlowSetup && (
               <section className="email-power-automate-panel">
                 <div className="email-power-automate-heading">
-                  <div><strong><Send size={14} /> Connect your Power Automate flow</strong><small>Create this flow while signed into the Microsoft 365 mailbox you want to send from.</small></div>
+                  <div><strong><Send size={14} /> Connect your Power Automate flow</strong><small>Create this flow while signed into the Microsoft 365 mailbox you want to send from.</small><small className="email-power-automate-license-note">The HTTP Request trigger may require Power Automate Premium licensing. Check your organization's plan before creating the flow.</small></div>
                   <span>One setup per Salesforce user</span>
                 </div>
                 <label className="email-power-automate-field">
