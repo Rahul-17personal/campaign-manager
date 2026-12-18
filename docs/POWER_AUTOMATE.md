@@ -2,6 +2,8 @@
 
 This replaces direct Microsoft Entra app registration and Microsoft Graph OAuth. Each Salesforce user connects a **Power Automate flow that they created while signed into the Microsoft 365 mailbox they want to send from**.
 
+> **Licensing check before you build:** Microsoft's current Power Automate guidance marks the **Request — When an HTTP request is received** trigger as **Premium**. The Office 365 Outlook **Send an email (V2)** connector is Standard, but the Request trigger may still require a Power Automate Premium license or trial for each applicable flow/user. Check your organization's license and DLP policy first. If the trigger is blocked or Premium isn't available, this HTTP-trigger design won't work on the base plan without an administrator-approved alternative.
+
 The Office 365 Outlook connector uses the connection selected in the flow. Leave the Outlook action's **From (Send as)** field empty: the flow owner's connected mailbox is the sender. If one central flow is shared by everyone, it sends from that central flow connection, not dynamically from each Salesforce user's mailbox.
 
 ## 1. Create a flow for your mailbox
