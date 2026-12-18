@@ -23,6 +23,13 @@ type CallHistory = {
   status: "COMPLETED" | "FAILED";
   error: string | null;
 };
+type OrumSettings = {
+  enabled: boolean;
+  signingKeyConfigured: boolean;
+  webhookUrl: string;
+  webhookRequiresPublicHttps: boolean;
+  event: string;
+};
 type QueueData = {
   campaign: { id: string; name: string; salesforceCampaignId: string; lookbackDays: number };
   totalCount: number;
@@ -47,6 +54,7 @@ export function CallingQueueDialog({
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [orumSettings, setOrumSettings] = useState<OrumSettings | null>(null);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -67,6 +75,32 @@ export function CallingQueueDialog({
   }, [campaignId]);
 
   useEffect(() => { void loadQueue(); }, [loadQueue]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/integrations/orum/status", { cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Orum setup status could not be loaded.");
+        if (!cancelled) setOrumSettings(result as OrumSettings);
+      })
+      .catch(() => {
+        if (!cancelled) setOrumSettings(null);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  async function copyWebhookUrl() {
+    if (!orumSettings?.webhookUrl) return;
+    try {
+      await navigator.clipboard.writeText(orumSettings.webhookUrl);
+      setNotice("Orum webhook URL copied.");
+    } catch {
+      setError("Could not copy the webhook URL. Select and copy it manually.");
+    }
+  }
+
+
 
   async function exportForOrum() {
     if (exporting) return;
@@ -132,6 +166,14 @@ export function CallingQueueDialog({
               <div><Phone size={15} /><strong>Connect this list to Orum</strong></div>
               <p>Export the CSV, then in Orum open <b>Search Lists → Google CSV</b> and upload it. Keep the <code>SalesforceContactId</code> and <code>CampaignManagerCampaignId</code> columns: Orum returns these columns in its webhook so Campaign Manager can match every call to the correct Salesforce Contact and campaign.</p>
               <small>Orum receives and places the calls in its own dialer. Campaign Manager receives the call disposition afterward and logs it to Salesforce.</small>
+              {orumSettings && (
+                <div className="calling-queue-webhook-config">
+                  <div><strong>Disposition webhook</strong><span className={orumSettings.enabled && orumSettings.signingKeyConfigured ? "ready" : "pending"}>{orumSettings.enabled && orumSettings.signingKeyConfigured ? "Server configured" : "Needs server configuration"}</span></div>
+                  <code>{orumSettings.webhookUrl}</code>
+                  <button className="secondary-button" type="button" onClick={copyWebhookUrl}>Copy webhook URL</button>
+                  {orumSettings.webhookRequiresPublicHttps && <small className="webhook-warning">This address is local or HTTP. Orum cannot reach localhost. Use a public HTTPS tunnel for local testing or your public HTTPS AWS application URL.</small>}
+                </div>
+              )}
             </div>
 
             {data.excluded.length > 0 && (
