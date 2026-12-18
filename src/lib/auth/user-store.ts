@@ -66,6 +66,14 @@ export async function getSalesforceUserById(id: string): Promise<SalesforceAppUs
   return prisma.user.findUnique({ where: { id } });
 }
 
+export async function getSalesforceUserBySalesforceUserId(salesforceUserId: string): Promise<SalesforceAppUser | null> {
+  if (isMemoryAuthMode()) {
+    return localUsers.get(salesforceUserId) ?? null;
+  }
+  const { prisma } = await import("@/lib/prisma");
+  return prisma.user.findUnique({ where: { salesforceUserId } });
+}
+
 export async function updateSalesforceUserTokens(
   id: string,
   tokens: { salesforceAccessToken: string; salesforceRefreshToken?: string | null },
