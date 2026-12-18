@@ -1,6 +1,6 @@
 const ALLOWED_TAGS = new Set([
   "p", "br", "strong", "b", "em", "i", "u", "ul", "ol", "li",
-  "h1", "h2", "h3", "blockquote", "div", "span", "a",
+  "h1", "h2", "h3", "blockquote", "div", "span", "a", "img",
 ]);
 
 export function escapeHtml(value: string) {
@@ -23,6 +23,13 @@ export function sanitizeEmailHtml(input: string) {
     if (!ALLOWED_TAGS.has(tag)) return "";
     if (full.startsWith("</")) return tag === "br" ? "" : "</" + tag + ">";
 
+    if (tag === "img") {
+      const src = rawAttributes.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const contentId = src?.[1] ?? src?.[2] ?? src?.[3] ?? "";
+      if (!/^cid:[A-Za-z0-9._-]+$/i.test(contentId)) return "";
+      const alt = rawAttributes.match(/\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+      return '<img src="' + escapeHtml(contentId) + '" alt="' + escapeHtml(alt?.[1] ?? alt?.[2] ?? "") + '" />';
+    }
     if (tag !== "a") return tag === "br" ? "<br>" : "<" + tag + ">";
     const href = rawAttributes.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const target = rawAttributes.match(/\btarget\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
