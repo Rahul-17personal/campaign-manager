@@ -6,6 +6,8 @@ export type LocalCampaignContact = {
   salesforceContactId: string;
   salesforceAccountId: string | null;
   salesforceCampaignMemberId: string | null;
+  accountName: string | null;
+  accountIndustry: string | null;
   email: string;
   phone: string | null;
   firstName: string | null;
@@ -19,6 +21,9 @@ export type LocalCampaignContact = {
   taskEngaged: boolean;
   lastTaskActivityAt: string | null;
   failureReason: string | null;
+  emailSendStatus: "NOT_SENT" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN";
+  emailSentAt: string | null;
+  emailSendError: string | null;
 };
 
 export type LocalCampaign = {
