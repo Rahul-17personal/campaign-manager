@@ -1273,3 +1273,13 @@
   .email-readonly-to small{text-align:left}
   .email-composer-footer-actions .email-send-button{width:100%}
 }
+
+.campaign-saved-actions{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px
+}
+.campaign-open-email{
+  min-height:35px;padding:0 12px;text-decoration:none;
+  border-color:#cbd8ff;background:#f4f7ff;color:#315bd0;font-size:10px;font-weight:800
+}
+.campaign-open-email:hover{background:#ebf1ff}
+.campaign-saved-actions>span{color:#8290a4;font-size:9px}
