@@ -34,6 +34,8 @@ function campaignInput(ownerSalesforceUserId = "005000000000001") {
     salesforceSyncError: null,
     salesforceSyncedAt: null,
     syncStartedAt: null,
+    emailSendStatus: "NOT_STARTED" as const,
+    emailSendStartedAt: null,
     contacts: [{
       salesforceContactId: "003000000000001",
       salesforceAccountId: "001000000000001",
