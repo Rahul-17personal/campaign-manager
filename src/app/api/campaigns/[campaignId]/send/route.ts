@@ -63,6 +63,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
+    if ((campaign.channel ?? "EMAIL") !== "EMAIL") {
+      return NextResponse.json({ error: "Email sending is disabled for Calling campaigns." }, { status: 409 });
+    }
     if (!campaign.contacts.length || campaign.contacts.length > MAX_CAMPAIGN_CONTACTS) {
       return NextResponse.json({ error: "A personalized email batch must contain between 1 and " + MAX_CAMPAIGN_CONTACTS + " Contacts." }, { status: 400 });
     }
