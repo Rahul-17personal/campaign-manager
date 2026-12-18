@@ -91,7 +91,9 @@ async function invokePowerAutomate(
   }
 }
 
-export async function verifyPowerAutomateFlow(flowUrlOverride?: string, sharedSecretOverride?: string) {
+export function verifyPowerAutomateFlow(flowUrl: string, sharedSecret: string): Promise<PowerAutomateCredentials>;
+export function verifyPowerAutomateFlow(): Promise<PowerAutomateCredentials | null>;
+export async function verifyPowerAutomateFlow(flowUrlOverride?: string, sharedSecretOverride?: string): Promise<PowerAutomateCredentials | null> {
   let settings = getPowerAutomateEnvironmentSettings();
   if (flowUrlOverride !== undefined || sharedSecretOverride !== undefined) {
     if (!flowUrlOverride || !sharedSecretOverride) {
