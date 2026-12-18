@@ -34,17 +34,18 @@ prisma/
 - Email opt-out and Do Not Call flags are shown and counted. The UI includes engagement tabs and manual filters.
 - Local email campaign batches (maximum 50 Contacts) are saved in `.local-data/campaigns.json`; no local database is required.
 
-## Calling campaigns (local foundation)
+## Orum calling campaigns
 
-- Campaigns are explicitly channel-scoped as `EMAIL` or `CALL`. Older local campaign JSON records without a channel are treated as `EMAIL`.
-- Calling eligibility requires the Salesforce Contact `MobilePhone` field to be populated and the mapped `DoNotCall` field to be readable and explicitly `false`. A populated standard `Phone` field is not a substitute for `MobilePhone`.
-- Contacts with logged Email, Call, or other Task engagement inside the campaign's configured lookback window are excluded from calling eligibility, matching the current audience policy.
-- Calling eligibility is checked during selection and revalidated again when the campaign is saved and when the call queue is opened. Excluded Contacts are removed from the active queue.
-- Calling campaigns are stored separately from Email campaigns, use the same 50-Contact maximum, and sync Salesforce Campaign Members using the logged-in Salesforce user's permissions.
-- The Calling Campaigns workspace shows a call queue and exports the currently eligible list to CSV. The current **Call** action opens the device's default `tel:` handler; this is not a direct Orum or CloudTalk integration and does not prove that a call was completed.
-- Dialer-specific click-to-call, automated call disposition, recording of outcomes as Salesforce Tasks, and call-result analytics require a selected provider integration. Do not treat the `tel:` handler as a provider call API.
+- Calling campaigns remain separate from email campaigns and are capped at 50 Contacts per batch.
+- Calling eligibility requires Salesforce Contact `MobilePhone` and an explicitly false, readable `DoNotCall` flag. Recent Email, Call or Task activity inside the configured engagement window remains an exclusion.
+- After Salesforce Campaign and Campaign Member sync, the call queue can export a fresh Orum CSV. The export revalidates eligibility on the server and includes `SalesforceContactId`, `SalesforceAccountId`, `SalesforceCampaignId`, and `CampaignManagerCampaignId` correlation columns.
+- Upload the downloaded file in Orum under **Search Lists → Google CSV**. Do not remove the correlation columns; Orum's webhook returns custom CSV columns so completed call dispositions can be mapped back to the exact Salesforce Contact and Campaign.
+- Configure Orum's `call-disposition-added` webhook to `/api/integrations/orum/webhook`. The endpoint verifies Orum's `x-webhook-signature` using HMAC-SHA256, enforces a five-minute timestamp window, ignores test events, handles retries idempotently, and stores call dispositions in the local campaign JSON.
+- Each disposition is logged as a completed Salesforce Task associated with the Contact and Account. The Task includes the campaign name, call disposition, duration, notes, objections, recording URL and transcript when present. If the native Orum Salesforce integration already created a matching `[Orum]` Task, Campaign Manager reuses it instead of adding a duplicate.
+- The Calling Campaigns call queue shows recent Orum outcomes and Salesforce Task IDs. Completed Contacts are removed from the next export.
+- **The CSV handoff does not start Orum dialing from inside Campaign Manager.** Orum's published workflow uses Salesforce reports or CSV uploads for prospect lists; its published webhooks are outbound notifications and do not import prospects into Orum. Reps start dialing in Orum itself. The current public Orum documentation does not describe an API for programmatically starting a dial or creating dialer lists. See [Orum setup instructions](docs/ORUM_SETUP.md).
 
-Configure `SF_CONTACT_MOBILE_PHONE_FIELD=MobilePhone` in `.env` if your Salesforce org uses the standard MobilePhone field. `SF_CONTACT_DO_NOT_CALL_FIELD=DoNotCall` must remain readable to the logged-in Salesforce user; if it is not, calling eligibility fails closed.
+Configure `SF_CONTACT_MOBILE_PHONE_FIELD=MobilePhone` and `SF_CONTACT_DO_NOT_CALL_FIELD=DoNotCall`. Set `ORUM_ENABLED=true` and `ORUM_WEBHOOK_SIGNING_KEY` in `.env` to the exact same secret configured in Orum's Webhook Signing Key. For an Orum callback to reach your app, `APP_URL` must resolve to a public HTTPS address; `localhost` is not reachable from Orum. Orum Webhooks are an add-on to the Orum subscription, so confirm entitlement with your Orum account representative.
 
 ## Salesforce field mappings to confirm
 
