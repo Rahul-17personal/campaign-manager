@@ -237,6 +237,55 @@ export function EmailComposerDialog({
     return value.split(/[;,\n]/).map((item) => item.trim()).filter(Boolean);
   }
 
+  async function connectPowerAutomate() {
+    if (!flowUrl.trim() || !flowSharedSecret.trim()) {
+      setError("Paste your Power Automate HTTP trigger URL and shared secret.");
+      return;
+    }
+    setConnectingFlow(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/power-automate/connection", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ flowUrl: flowUrl.trim(), sharedSecret: flowSharedSecret }),
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Power Automate flow verification failed.");
+      setFlowUrl("");
+      setFlowSharedSecret("");
+      setShowFlowSetup(false);
+      await refreshData();
+      setNotice("Power Automate is connected. Emails will be sent from " + (result.connection?.senderEmail || "your Outlook connection") + ".");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Power Automate flow verification failed.");
+    } finally {
+      setConnectingFlow(false);
+    }
+  }
+
+  async function disconnectPowerAutomate() {
+    setConnectingFlow(true);
+    setError("");
+    try {
+      const response = await fetch("/api/power-automate/connection", {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Power Automate could not be disconnected.");
+      await refreshData();
+      setShowFlowSetup(true);
+      setNotice("Power Automate connection removed for this Salesforce user.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Power Automate could not be disconnected.");
+    } finally {
+      setConnectingFlow(false);
+    }
+  }
+
   async function sendCampaignEmails() {
     if (!data || !sendableRecipients.length) return;
     setSending(true);
@@ -303,16 +352,43 @@ export function EmailComposerDialog({
           <>
             <div className="email-composer-from-row">
               <div className="email-composer-from">
-                <span>From</span>
-                <strong>{data?.mailbox.email || "Microsoft 365 mailbox not connected"}</strong>
-                {data?.mailbox.connected && <small><CheckCircle2 size={12} /> Sending through your connected mailbox</small>}
+                <span>From · Power Automate / Outlook</span>
+                <strong>{data?.sender.email || "Power Automate flow not connected"}</strong>
+                {data?.sender.connected && <small><CheckCircle2 size={12} /> Verified flow · uses this user's Outlook connection</small>}
               </div>
-              {!hasMailbox && (
-                <a className="primary-button email-connect-button" href={"/api/auth/microsoft/login?returnTo=" + encodeURIComponent("/campaigns?compose=" + campaignId)}>
-                  <Mail size={14} /> Connect Outlook
-                </a>
+              {data?.sender.connected && !showFlowSetup && (
+                <div className="email-flow-actions">
+                  <button className="secondary-button" type="button" onClick={() => setShowFlowSetup(true)} disabled={connectingFlow || sending}>Change flow</button>
+                  <button className="secondary-button" type="button" onClick={() => void disconnectPowerAutomate()} disabled={connectingFlow || sending}>Disconnect</button>
+                </div>
               )}
             </div>
+            {showFlowSetup && (
+              <section className="email-power-automate-panel">
+                <div className="email-power-automate-heading">
+                  <div><strong><Send size={14} /> Connect your Power Automate flow</strong><small>Create this flow while signed into the Microsoft 365 mailbox you want to send from.</small></div>
+                  <span>One setup per Salesforce user</span>
+                </div>
+                <label className="email-power-automate-field">
+                  <span>Power Automate HTTP trigger URL</span>
+                  <textarea value={flowUrl} onChange={(event) => setFlowUrl(event.target.value)} rows={2} placeholder="Paste the URL from 'When an HTTP request is received'..." autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+                </label>
+                <label className="email-power-automate-field">
+                  <span>Shared secret</span>
+                  <input type="password" value={flowSharedSecret} onChange={(event) => setFlowSharedSecret(event.target.value)} placeholder="The same secret configured in your flow condition" autoComplete="new-password" />
+                </label>
+                <div className="email-power-automate-footer">
+                  <small>The URL and secret are encrypted in your local .local-data folder. Do not share either value or commit them to GitHub.</small>
+                  <div>
+                    {data?.sender.connected && <button className="secondary-button" type="button" onClick={() => setShowFlowSetup(false)} disabled={connectingFlow}>Cancel</button>}
+                    <button className="primary-button" type="button" onClick={() => void connectPowerAutomate()} disabled={connectingFlow || !flowUrl.trim() || flowSharedSecret.trim().length < 24}>
+                      {connectingFlow ? <RefreshCw size={14} className="spin" /> : <CheckCircle2 size={14} />}
+                      {connectingFlow ? "Verifying flow..." : "Verify & connect"}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
 
             <div className="email-composer-layout">
               <div className="email-composer-main">
@@ -366,10 +442,10 @@ export function EmailComposerDialog({
                           if (url && /^https?:\/\//i.test(url)) runEditorCommand("createLink", url);
                         }}><Link2 size={14} /></button>
                         <span />
-                        <button type="button" title="Insert inline photo" onClick={() => imageInputRef.current?.click()}><ImageIcon size={14} /></button>
+                        <button type="button" title="Add photo attachment" onClick={() => imageInputRef.current?.click()}><ImageIcon size={14} /></button>
                         <button type="button" title="Attach a file" onClick={() => attachmentInputRef.current?.click()}><Paperclip size={14} /></button>
-                        <input ref={imageInputRef} type="file" accept="image/*" multiple hidden onChange={(event) => { void addFiles(event.target.files, true); event.target.value = ""; }} />
-                        <input ref={attachmentInputRef} type="file" multiple hidden onChange={(event) => { void addFiles(event.target.files, false); event.target.value = ""; }} />
+                        <input ref={imageInputRef} type="file" accept="image/*" multiple hidden onChange={(event) => { void addFiles(event.target.files); event.target.value = ""; }} />
+                        <input ref={attachmentInputRef} type="file" multiple hidden onChange={(event) => { void addFiles(event.target.files); event.target.value = ""; }} />
                       </div>
                       <div
                         ref={editorRef}
@@ -394,14 +470,14 @@ export function EmailComposerDialog({
                       <div className="email-attachments">
                         <strong><Paperclip size={13} /> Attachments ({attachments.length})</strong>
                         {attachments.map((attachment, index) => (
-                          <div className="email-attachment" key={attachment.contentId || attachment.name + index}>
-                            {attachment.isInline ? <ImageIcon size={13} /> : <Paperclip size={13} />}
+                          <div className="email-attachment" key={attachment.name + index}>
+                            {attachment.contentType.startsWith("image/") ? <ImageIcon size={13} /> : <Paperclip size={13} />}
                             <span>{attachment.name}</span>
-                            <small>{(attachment.size / 1024).toFixed(0)} KB{attachment.isInline ? " · inline photo" : ""}</small>
+                            <small>{(attachment.size / 1024).toFixed(0)} KB{attachment.contentType.startsWith("image/") ? " · photo attachment" : ""}</small>
                             <button type="button" onClick={() => removeAttachment(index)} aria-label={"Remove " + attachment.name}><X size={13} /></button>
                           </div>
                         ))}
-                        <small>{(totalBytes / 1024).toFixed(0)} KB of 2,800 KB used.</small>
+                        <small>{(totalBytes / 1024).toFixed(0)} KB of 2,800 KB used. Power Automate sends photos as attachments.</small>
                       </div>
                     )}
                   </div>
@@ -447,7 +523,7 @@ export function EmailComposerDialog({
                     </button>
                   ))}
                 </div>
-                <div className="email-privacy-note">Sent individually from your connected Outlook mailbox. No shared To list.</div>
+                <div className="email-privacy-note">Sent individually through your personal Power Automate flow using its Outlook connection. No shared To list.</div>
               </aside>
             </div>
           </>
@@ -478,7 +554,7 @@ export function EmailComposerDialog({
               </button>
             ) : (
               <div className="email-send-confirmation">
-                <span>Send {sendableRecipients.length} separate emails from {data?.mailbox.email}?</span>
+                <span>Send {sendableRecipients.length} separate emails from {data?.sender.email}?</span>
                 <button className="secondary-button" type="button" onClick={() => setConfirmSend(false)} disabled={sending}>Cancel</button>
                 <button className="primary-button email-send-button" type="button" onClick={() => void sendCampaignEmails()} disabled={!canSend}>
                   {sending ? <RefreshCw size={14} className="spin" /> : <Send size={14} />}
