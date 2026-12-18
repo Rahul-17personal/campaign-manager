@@ -121,6 +121,8 @@ export async function POST(request: NextRequest) {
       salesforceSyncError: null,
       salesforceSyncedAt: null,
       syncStartedAt: null,
+      emailSendStatus: "NOT_STARTED",
+      emailSendStartedAt: null,
       contacts: validation.eligibleContacts.map((contact) => ({
         salesforceContactId: contact.salesforceContactId,
         salesforceAccountId: contact.salesforceAccountId,
