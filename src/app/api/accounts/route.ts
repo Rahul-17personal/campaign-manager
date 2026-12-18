@@ -142,7 +142,7 @@ export async function GET(request: NextRequest) {
       callEngaged: contacts.filter((item) => item.engagement.callEngaged).length,
       taskEngaged: contacts.filter((item) => item.engagement.taskEngaged).length,
       excludedFromEmail: contacts.filter((item) => item.hasOptedOutOfEmail).length,
-      excludedFromCalling: contacts.filter((item) => item.doNotCall).length,
+      excludedFromCalling: contacts.filter((item) => !item.mobilePhone || item.doNotCall || item.engaged).length,
     };
 
     return NextResponse.json({
