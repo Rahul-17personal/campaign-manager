@@ -49,6 +49,8 @@ export type LocalCampaign = {
   salesforceSyncError: string | null;
   salesforceSyncedAt: string | null;
   syncStartedAt: string | null;
+  emailSendStatus: "NOT_STARTED" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED";
+  emailSendStartedAt: string | null;
   createdAt: string;
   updatedAt: string;
   contacts: LocalCampaignContact[];
@@ -183,6 +185,32 @@ export async function claimLocalCampaignSync(
     campaign.salesforceSyncStatus = "IN_PROGRESS";
     campaign.salesforceSyncError = null;
     campaign.syncStartedAt = now;
+    campaign.updatedAt = now;
+    await writeStore(store);
+    return { campaign, conflict: false };
+  });
+}
+
+export async function claimLocalCampaignEmailSend(
+  campaignId: string,
+  salesforceOrgId: string | null,
+  salesforceUserId: string,
+): Promise<{ campaign: LocalCampaign | null; conflict: boolean }> {
+  return serialize(async () => {
+    const store = await readStore();
+    const campaign = store.campaigns.find(
+      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId),
+    );
+    if (!campaign) return { campaign: null, conflict: false };
+
+    const previousStart = campaign.emailSendStartedAt ? Date.parse(campaign.emailSendStartedAt) : 0;
+    if (campaign.emailSendStatus === "IN_PROGRESS" && previousStart > Date.now() - 15 * 60 * 1000) {
+      return { campaign: null, conflict: true };
+    }
+
+    const now = new Date().toISOString();
+    campaign.emailSendStatus = "IN_PROGRESS";
+    campaign.emailSendStartedAt = now;
     campaign.updatedAt = now;
     await writeStore(store);
     return { campaign, conflict: false };
