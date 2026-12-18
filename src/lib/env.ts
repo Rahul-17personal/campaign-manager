@@ -32,6 +32,8 @@ const schema = z.object({
   SF_CONTACT_LAST_NAME_FIELD: z.string().default("LastName"),
   SF_CONTACT_NAME_FIELD: z.string().default("Name"),
   SF_CONTACT_TITLE_FIELD: z.string().default("Title"),
+  POWER_AUTOMATE_FLOW_URL: z.string().optional().default(""),
+  POWER_AUTOMATE_SHARED_SECRET: z.string().optional().default(""),
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-4-5"),
   ORUM_ENABLED: z.string().default("false"),
