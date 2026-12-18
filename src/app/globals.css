@@ -935,3 +935,89 @@
   gap:4px;
   color:#6c83ac;
 }
+
+/* Keep navigation and eligibility actions immediately visible above Contacts. */
+.results-heading{
+  align-items:flex-start;
+  gap:18px;
+}
+.result-tools{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:9px;
+  max-width:100%;
+  min-width:0;
+}
+.result-primary-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:8px;
+}
+.change-accounts-button{
+  min-height:37px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  padding:0 13px;
+  border:1px solid #cbd8ff;
+  border-radius:9px;
+  background:linear-gradient(135deg,#f2f6ff 0%,#e9efff 100%);
+  color:#2f56c3;
+  font-size:10px;
+  font-weight:800;
+  white-space:nowrap;
+  box-shadow:0 2px 5px rgba(49,94,234,.07);
+  transition:background .15s ease,border-color .15s ease,transform .15s ease,box-shadow .15s ease;
+}
+.change-accounts-button:hover{
+  border-color:#9db2f6;
+  background:linear-gradient(135deg,#eaf0ff 0%,#dfe8ff 100%);
+  box-shadow:0 4px 10px rgba(49,94,234,.12);
+  transform:translateY(-1px);
+}
+.result-primary-actions .selection-check-button{
+  min-height:37px;
+  padding:0 11px;
+  border-radius:9px;
+  font-size:10px;
+  box-shadow:0 1px 3px rgba(28,46,78,.035);
+}
+.result-primary-actions .selection-check-button:disabled{
+  opacity:.48;
+  cursor:not-allowed;
+  box-shadow:none;
+}
+.result-primary-actions .email-check{
+  border-color:#cbd8ff;
+  background:#f8faff;
+  color:#315bd0;
+}
+.result-primary-actions .call-check{
+  border-color:#dce3ed;
+  background:#fff;
+  color:#46566e;
+}
+.result-secondary-tools{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+}
+.result-secondary-tools .search-box{width:220px}
+@media(max-width:1100px){
+  .results-heading{flex-direction:column;align-items:stretch}
+  .result-tools{width:100%;align-items:stretch}
+  .result-primary-actions{justify-content:flex-start}
+  .result-secondary-tools{justify-content:flex-start}
+}
+@media(max-width:650px){
+  .result-primary-actions{display:grid;grid-template-columns:1fr 1fr}
+  .result-primary-actions .change-accounts-button{grid-column:1/-1}
+  .result-primary-actions .selection-check-button{width:100%;justify-content:center;white-space:normal;text-align:center}
+  .result-secondary-tools .search-box{width:100%;flex:1}
+  .result-secondary-tools .icon-button{flex:0 0 36px}
+}
