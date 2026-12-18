@@ -252,7 +252,7 @@ export function EmailComposerDialog({
   function removeAttachment(index: number) {
     const attachment = attachments[index];
     if (attachment?.isInline && attachment.contentId) {
-      const tag = '<img[^>]*src=["\\']cid:' + attachment.contentId + '["\\'][^>]*>';
+      const tag = '<img[^>]*src="cid:' + attachment.contentId + '"[^>]*>';
       setHtml((previous) => previous.replace(new RegExp(tag, "g"), ""));
       if (editorRef.current) editorRef.current.innerHTML = editorRef.current.innerHTML.replace(new RegExp(tag, "g"), "");
     }
