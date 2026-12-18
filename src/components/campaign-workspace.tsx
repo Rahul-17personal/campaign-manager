@@ -1423,15 +1423,23 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 )}
               </div>
               {savedCampaign && (
-                <div className="campaign-saved-state">
-                  <div>
-                    <strong>{savedCampaign.name}</strong>
-                    <small>{savedCampaign.contactCount} Contacts saved · Campaign ID {savedCampaign.id}</small>
+                <>
+                  <div className="campaign-saved-state">
+                    <div>
+                      <strong>{savedCampaign.name}</strong>
+                      <small>{savedCampaign.contactCount} Contacts saved · Campaign ID {savedCampaign.id}</small>
+                    </div>
+                    <span className={savedCampaign.salesforceSyncStatus === "COMPLETED" ? "campaign-sync-badge synced" : "campaign-sync-badge"}>
+                      {savedCampaign.salesforceSyncStatus.replaceAll("_", " ")}
+                    </span>
                   </div>
-                  <span className={savedCampaign.salesforceSyncStatus === "COMPLETED" ? "campaign-sync-badge synced" : "campaign-sync-badge"}>
-                    {savedCampaign.salesforceSyncStatus.replaceAll("_", " ")}
-                  </span>
-                </div>
+                  <div className="campaign-saved-actions">
+                    <a className="secondary-button campaign-open-email" href={"/campaigns?compose=" + encodeURIComponent(savedCampaign.id)}>
+                      <Mail size={14} /> Compose & send email
+                    </a>
+                    <span>Send from your connected Microsoft 365 mailbox. Each Contact receives an individual personalized message.</span>
+                  </div>
+                </>
               )}
               {campaignSyncResult && (
                 <div className={campaignSyncResult.failedCount ? "campaign-sync-result partial" : "campaign-sync-result"}>
