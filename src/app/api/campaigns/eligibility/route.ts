@@ -39,11 +39,12 @@ export async function POST(request: NextRequest) {
   const fields = sfFields.contact;
   const emailField = fields.email;
   const phoneField = fields.phone;
+  const mobilePhoneField = fields.mobilePhone;
   const optOutField = fields.optOut ?? "";
   const doNotCallField = fields.doNotCall ?? "";
   const requiredFields = channel === "email"
     ? [emailField, optOutField]
-    : [phoneField, doNotCallField];
+    : [mobilePhoneField, doNotCallField];
 
   if (requiredFields.some((field) => !field)) {
     return NextResponse.json({
@@ -56,11 +57,11 @@ export async function POST(request: NextRequest) {
         name: "Contact name unavailable",
         reasons: [channel === "email"
           ? "Email address or email opt-out field mapping is unavailable."
-          : "Phone number or Do Not Call field mapping is unavailable."],
+          : "MobilePhone or Do Not Call field mapping is unavailable."],
       })),
       message: channel === "email"
         ? "Email eligibility cannot be verified because a required Contact field is not configured."
-        : "Calling eligibility cannot be verified because a required Contact field is not configured.",
+        : "Calling eligibility cannot be verified because Salesforce MobilePhone or DoNotCall is not configured.",
     }, { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -92,7 +93,7 @@ export async function POST(request: NextRequest) {
       const batch = contactIds.slice(index, index + 100);
       const selectedFields = channel === "email"
         ? ["Id", nameField, emailField, optOutField]
-        : ["Id", nameField, phoneField, doNotCallField];
+        : ["Id", nameField, mobilePhoneField, doNotCallField];
       const query = await client.query<SfRecord>(
         `SELECT ${selectedFields.join(", ")} FROM Contact WHERE Id IN ${soqlIn(batch)}`,
       );
@@ -120,7 +121,8 @@ export async function POST(request: NextRequest) {
 
       const evaluation = evaluateContactEligibility(channel, {
         email: typeof record[emailField] === "string" ? String(record[emailField]) : "",
-        phone: typeof record[phoneField] === "string" ? String(record[phoneField]) : "",
+        phone: channel === "call" ? "" : (typeof record[phoneField] === "string" ? String(record[phoneField]) : ""),
+        mobilePhone: channel === "call" && typeof record[mobilePhoneField] === "string" ? String(record[mobilePhoneField]) : "",
         hasOptedOutOfEmail: typeof record[optOutField] === "boolean" ? Boolean(record[optOutField]) : undefined,
         doNotCall: typeof record[doNotCallField] === "boolean" ? Boolean(record[doNotCallField]) : undefined,
         engaged: Boolean(engagementByContact[id] && (
