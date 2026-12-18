@@ -1166,14 +1166,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                   ? "Searching subsequent Salesforce pages for the first 10 non-engaged Contacts..."
                   : "Default: first 10 non-engaged Contacts in Salesforce name order. You can change the selection manually below."}</p>
               </div>
-              <div className="selection-action-buttons">
-                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
-                  <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
-                </button>
-                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
-                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
-                </button>
-              </div>
+
             </div>
             <p className="eligibility-policy-note">
               Eligibility excludes Contacts with logged email, call or other task activity within the selected {filters.lookbackDays}-day engagement window.
@@ -1392,7 +1385,21 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             </div>
           </section>
           <section className="results-card">
-            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools"><button className="text-button" type="button" onClick={backToAccounts}>← Change Accounts</button><div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div><button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button></div></div>
+            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools">
+              <div className="result-primary-actions">
+                <button className="change-accounts-button" type="button" onClick={backToAccounts}>← Change Accounts</button>
+                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
+                  <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
+                </button>
+                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
+                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
+                </button>
+              </div>
+              <div className="result-secondary-tools">
+                <div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div>
+                <button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button>
+              </div>
+            </div></div>
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
             <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
             <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts (maximum 50)" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => {
