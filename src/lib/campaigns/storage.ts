@@ -10,10 +10,11 @@ export type LocalCampaignContact = {
   accountIndustry: string | null;
   email: string;
   phone: string | null;
+  mobilePhone: string | null;
   firstName: string | null;
   lastName: string | null;
   status: "SELECTED" | "SYNCED_TO_SALESFORCE" | "FAILED";
-  channel: "EMAIL";
+  channel: "EMAIL" | "CALL";
   emailEngaged: boolean;
   lastEmailActivityAt: string | null;
   callEngaged: boolean;
@@ -24,10 +25,14 @@ export type LocalCampaignContact = {
   emailSendStatus: "NOT_SENT" | "SENDING" | "ACCEPTED" | "FAILED" | "UNKNOWN" | "SKIPPED";
   emailSentAt: string | null;
   emailSendError: string | null;
+  callStatus: "NOT_STARTED" | "QUEUED" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "SKIPPED";
+  callAttemptedAt: string | null;
+  callResult: string | null;
 };
 
 export type LocalCampaign = {
   id: string;
+  channel: "EMAIL" | "CALL";
   ownerSalesforceOrgId: string | null;
   ownerSalesforceUserId: string;
   name: string;
@@ -96,11 +101,17 @@ async function readStore(): Promise<LocalCampaignStore> {
     const store = parsed as LocalCampaignStore;
     // Backfill fields for campaign JSON files created before the email workflow.
     for (const campaign of store.campaigns) {
+      campaign.channel ??= "EMAIL";
       campaign.emailSendStatus ??= "NOT_STARTED";
       campaign.emailSendStartedAt ??= null;
       for (const contact of campaign.contacts) {
         contact.accountName ??= null;
         contact.accountIndustry ??= null;
+        contact.mobilePhone ??= null;
+        contact.channel ??= campaign.channel;
+        contact.callStatus ??= "NOT_STARTED";
+        contact.callAttemptedAt ??= null;
+        contact.callResult ??= null;
         contact.emailSendStatus ??= "NOT_SENT";
         contact.emailSentAt ??= null;
         contact.emailSendError ??= null;
@@ -156,7 +167,7 @@ export async function createLocalCampaign(input: Omit<LocalCampaign, "id" | "cre
       campaignId: campaign.id,
       action: "CAMPAIGN_SAVED",
       createdAt: now,
-      metadata: { contactCount: campaign.contacts.length, channel: "EMAIL", lookbackDays: campaign.lookbackDays },
+      metadata: { contactCount: campaign.contacts.length, channel: campaign.channel, lookbackDays: campaign.lookbackDays },
     });
     await writeStore(store);
     return campaign;
