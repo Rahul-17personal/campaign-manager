@@ -104,7 +104,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "Unnamed Contact",
       contact.accountName ?? "",
       contact.accountIndustry ?? "",
-      "",
+      contact.title ?? "",
       contact.email,
       "",
       contact.mobilePhone,
