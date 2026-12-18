@@ -125,6 +125,8 @@ export async function POST(request: NextRequest) {
         salesforceContactId: contact.salesforceContactId,
         salesforceAccountId: contact.salesforceAccountId,
         salesforceCampaignMemberId: null,
+        accountName: contact.accountName,
+        accountIndustry: contact.accountIndustry,
         email: contact.email,
         phone: contact.phone,
         firstName: contact.firstName,
@@ -138,6 +140,9 @@ export async function POST(request: NextRequest) {
         taskEngaged: contact.taskEngaged,
         lastTaskActivityAt: contact.lastTaskActivityAt ? contact.lastTaskActivityAt.toISOString() : null,
         failureReason: null,
+        emailSendStatus: "NOT_SENT",
+        emailSentAt: null,
+        emailSendError: null,
       })),
     });
 
