@@ -85,7 +85,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
     if (!claim.campaign) return NextResponse.json({ error: "Campaign could not be locked for sending." }, { status: 409 });
 
-    const claimedCampaign = claim.campaign;
+    let claimedCampaign = claim.campaign;
+    const strandedIds = claimedCampaign.contacts
+      .filter((contact) => contact.emailSendStatus === "SENDING")
+      .map((contact) => contact.salesforceContactId);
+    if (strandedIds.length) {
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        ...current,
+        contacts: current.contacts.map((contact) => strandedIds.includes(contact.salesforceContactId)
+          ? { ...contact, emailSendStatus: "UNKNOWN", emailSendError: "A previous send request stopped while this message was in progress. Check Sent Items before retrying." }
+          : contact),
+      }));
+      claimedCampaign = (await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId)) ?? claimedCampaign;
+    }
     const retryableContacts = claimedCampaign.contacts.filter((contact) =>
       !["ACCEPTED", "UNKNOWN", "SENDING", "SKIPPED"].includes(contact.emailSendStatus ?? "NOT_SENT"),
     );
