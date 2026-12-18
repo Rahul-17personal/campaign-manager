@@ -181,6 +181,7 @@ export async function POST(request: NextRequest) {
       campaign: {
         id: campaign.id,
         name: campaign.name,
+        channel: campaign.channel,
         status: campaign.status,
         salesforceSyncStatus: campaign.salesforceSyncStatus,
         contactCount: campaign.contacts.length,
