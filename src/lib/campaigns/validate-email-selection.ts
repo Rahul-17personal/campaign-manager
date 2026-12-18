@@ -7,6 +7,8 @@ import { sfFields, soqlIn } from "@/lib/salesforce/field-map";
 export type EligibleCampaignContact = {
   salesforceContactId: string;
   salesforceAccountId: string | null;
+  accountName: string | null;
+  accountIndustry: string | null;
   email: string;
   phone: string | null;
   firstName: string | null;
@@ -66,6 +68,37 @@ export async function validateEmailCampaignSelection(
     for (const record of result.records) selectedRecords.set(record.Id, record);
   }
 
+  // Capture Account context so the default email can reflect the Account's
+  // current Salesforce industry rather than relying only on campaign filters.
+  const accountContext = new Map<string, { name: string | null; industry: string | null }>();
+  try {
+    const accountDescribe = await client.describeObject("Account");
+    const readableAccountFields = new Set(accountDescribe.fields.map((field) => field.name));
+    const accountSelect = ["Id"];
+    if (readableAccountFields.has("Name")) accountSelect.push("Name");
+    if (readableAccountFields.has("Industry")) accountSelect.push("Industry");
+    const accountIds = [...new Set(
+      [...selectedRecords.values()]
+        .map((record) => record[fields.account])
+        .filter((value): value is string => typeof value === "string" && Boolean(value)),
+    )];
+    for (let index = 0; index < accountIds.length; index += 100) {
+      const batch = accountIds.slice(index, index + 100);
+      const result = await client.query<SfRecord>(
+        "SELECT " + accountSelect.join(", ") + " FROM Account WHERE Id IN " + soqlIn(batch),
+      );
+      for (const record of result.records) {
+        accountContext.set(String(record.Id), {
+          name: typeof record.Name === "string" ? record.Name : null,
+          industry: typeof record.Industry === "string" ? record.Industry : null,
+        });
+      }
+    }
+  } catch {
+    // Account.Name/Industry are contextual enhancements; do not block an
+    // otherwise eligible campaign if the Salesforce profile cannot read them.
+  }
+
   // Keep the campaign save guard identical to the eligibility preflight:
   // Email, Call and other Task activity plus linked EmailMessage records.
   const engagement = await calculateEngagement(client, contactIds, lookbackDays);
@@ -102,9 +135,13 @@ export async function validateEmailCampaignSelection(
       continue;
     }
 
+    const salesforceAccountId = typeof record[fields.account] === "string" ? String(record[fields.account]) : null;
+    const account = salesforceAccountId ? accountContext.get(salesforceAccountId) : undefined;
     eligibleContacts.push({
       salesforceContactId: id,
-      salesforceAccountId: typeof record[fields.account] === "string" ? String(record[fields.account]) : null,
+      salesforceAccountId,
+      accountName: account?.name ?? null,
+      accountIndustry: account?.industry ?? null,
       email: String(record[fields.email]),
       phone: typeof record[fields.phone] === "string" ? String(record[fields.phone]) : null,
       firstName: typeof record[fields.firstName] === "string" ? String(record[fields.firstName]) : null,
