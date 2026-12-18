@@ -74,12 +74,8 @@ describe("Power Automate email send", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const result = await sendPowerAutomateMail({
-      connection: {
-        senderEmail: "user@example.test",
-        displayName: "Campaign Sender",
-        connectedAt: new Date().toISOString(),
-        lastVerifiedAt: new Date().toISOString(),
-      },
+      senderEmail: "user@example.test",
+      displayName: "Campaign Sender",
       flowUrl,
       sharedSecret,
     }, {
