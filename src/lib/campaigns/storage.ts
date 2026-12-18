@@ -30,6 +30,22 @@ export type LocalCampaignContact = {
   callResult: string | null;
 };
 
+export type LocalOrumCallEvent = {
+  eventKey: string;
+  salesforceContactId: string;
+  occurredAt: string;
+  receivedAt: string;
+  disposition: string;
+  durationSeconds: number | null;
+  notes: string | null;
+  objections: string | null;
+  recordingUrl: string | null;
+  transcript: string | null;
+  salesforceTaskId: string | null;
+  status: "PROCESSING" | "COMPLETED" | "FAILED";
+  error: string | null;
+};
+
 export type LocalCampaign = {
   id: string;
   channel: "EMAIL" | "CALL";
@@ -59,6 +75,7 @@ export type LocalCampaign = {
   createdAt: string;
   updatedAt: string;
   contacts: LocalCampaignContact[];
+  orumCallEvents: LocalOrumCallEvent[];
 };
 
 type LocalAuditEvent = {
@@ -101,6 +118,7 @@ async function readStore(): Promise<LocalCampaignStore> {
     const store = parsed as LocalCampaignStore;
     // Backfill fields for campaign JSON files created before the email workflow.
     for (const campaign of store.campaigns) {
+      campaign.orumCallEvents ??= [];
       campaign.channel ??= "EMAIL";
       campaign.emailSendStatus ??= "NOT_STARTED";
       campaign.emailSendStartedAt ??= null;
@@ -171,6 +189,108 @@ export async function createLocalCampaign(input: Omit<LocalCampaign, "id" | "cre
     });
     await writeStore(store);
     return campaign;
+  });
+}
+
+export async function getLocalCampaignById(campaignId: string): Promise<LocalCampaign | null> {
+  return serialize(async () => {
+    const store = await readStore();
+    return store.campaigns.find((campaign) => campaign.id === campaignId) ?? null;
+  });
+}
+
+export async function claimLocalOrumCallEvent(
+  campaignId: string,
+  event: Omit<LocalOrumCallEvent, "status" | "error" | "salesforceTaskId">,
+): Promise<{ campaign: LocalCampaign | null; state: "CLAIMED" | "DUPLICATE" | "BUSY" }> {
+  return serialize(async () => {
+    const store = await readStore();
+    const campaign = store.campaigns.find((item) => item.id === campaignId && item.channel === "CALL");
+    if (!campaign) return { campaign: null, state: "DUPLICATE" as const };
+    campaign.orumCallEvents ??= [];
+    const existing = campaign.orumCallEvents.find((item) => item.eventKey === event.eventKey);
+    if (existing?.status === "COMPLETED") return { campaign, state: "DUPLICATE" as const };
+    if (existing?.status === "PROCESSING" && Date.now() - Date.parse(existing.receivedAt) < 10 * 60 * 1000) {
+      return { campaign: null, state: "BUSY" as const };
+    }
+    if (existing) {
+      Object.assign(existing, event, { status: "PROCESSING", error: null, salesforceTaskId: null });
+    } else {
+      campaign.orumCallEvents.push({
+        ...event,
+        status: "PROCESSING",
+        error: null,
+        salesforceTaskId: null,
+      });
+    }
+    campaign.updatedAt = new Date().toISOString();
+    await writeStore(store);
+    return { campaign, state: "CLAIMED" as const };
+  });
+}
+
+export async function completeLocalOrumCallEvent(
+  campaignId: string,
+  eventKey: string,
+  salesforceTaskId: string | null,
+): Promise<LocalCampaign | null> {
+  return serialize(async () => {
+    const store = await readStore();
+    const campaign = store.campaigns.find((item) => item.id === campaignId && item.channel === "CALL");
+    if (!campaign) return null;
+    const event = (campaign.orumCallEvents ?? []).find((item) => item.eventKey === eventKey);
+    if (!event) return null;
+    event.status = "COMPLETED";
+    event.salesforceTaskId = salesforceTaskId;
+    event.error = null;
+    const contact = campaign.contacts.find((item) => item.salesforceContactId === event.salesforceContactId);
+    if (contact) {
+      contact.callStatus = "COMPLETED";
+      contact.callAttemptedAt = event.occurredAt;
+      contact.callResult = [event.disposition, event.notes, salesforceTaskId ? "Salesforce Task " + salesforceTaskId : ""]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 1000);
+    }
+    campaign.updatedAt = new Date().toISOString();
+    store.auditEvents.push({
+      id: randomUUID(),
+      ownerSalesforceUserId: campaign.ownerSalesforceUserId,
+      campaignId: campaign.id,
+      action: "ORUM_CALL_DISPOSITION_RECEIVED",
+      createdAt: new Date().toISOString(),
+      metadata: {
+        eventKey,
+        contactId: event.salesforceContactId,
+        disposition: event.disposition,
+        durationSeconds: event.durationSeconds,
+        salesforceTaskId,
+      },
+    });
+    await writeStore(store);
+    return campaign;
+  });
+}
+
+export async function failLocalOrumCallEvent(
+  campaignId: string,
+  eventKey: string,
+  error: string,
+): Promise<void> {
+  await serialize(async () => {
+    const store = await readStore();
+    const campaign = store.campaigns.find((item) => item.id === campaignId && item.channel === "CALL");
+    const event = campaign?.orumCallEvents?.find((item) => item.eventKey === eventKey);
+    if (!campaign || !event) return;
+    event.status = "FAILED";
+    event.error = error.slice(0, 1000);
+    const contact = campaign.contacts.find((item) => item.salesforceContactId === event.salesforceContactId);
+    if (contact && contact.callStatus !== "COMPLETED") {
+      contact.callStatus = "FAILED";
+      contact.callResult = error.slice(0, 1000);
+    }
+    campaign.updatedAt = new Date().toISOString();
+    await writeStore(store);
   });
 }
 
