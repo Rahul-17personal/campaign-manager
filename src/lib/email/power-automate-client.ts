@@ -1,5 +1,3 @@
-import type { PowerAutomateConnection } from "@/lib/email/power-automate-store";
-
 export type PowerAutomateCredentials = {
   connection: {
     senderEmail: string;
