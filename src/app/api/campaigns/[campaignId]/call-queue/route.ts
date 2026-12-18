@@ -90,6 +90,22 @@ export async function GET(request: NextRequest, context: RouteContext) {
       failedCount: updated.contacts.filter((contact) => contact.callStatus === "FAILED").length,
       excluded: validation.excluded,
       contacts,
+      callHistory: (updated.orumCallEvents ?? [])
+        .filter((event) => event.status === "COMPLETED" || event.status === "FAILED")
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+        .slice(0, 50)
+        .map((event) => ({
+          eventKey: event.eventKey,
+          contactId: event.salesforceContactId,
+          contactName: [updated.contacts.find((item) => item.salesforceContactId === event.salesforceContactId)?.firstName,
+            updated.contacts.find((item) => item.salesforceContactId === event.salesforceContactId)?.lastName].filter(Boolean).join(" ") || "Unnamed Contact",
+          occurredAt: event.occurredAt,
+          disposition: event.disposition,
+          durationSeconds: event.durationSeconds,
+          salesforceTaskId: event.salesforceTaskId,
+          status: event.status,
+          error: event.error,
+        })),
       message: validation.excluded.length
         ? `Calling eligibility was refreshed. ${validation.excluded.length} Contact(s) were excluded from the current queue.`
         : "Calling eligibility was refreshed. All saved Contacts still have a callable mobile number.",
