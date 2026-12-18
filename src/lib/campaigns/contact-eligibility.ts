@@ -3,6 +3,7 @@ export type EligibilityChannel = "email" | "call";
 export type NormalizedContactEligibility = {
   email?: string;
   phone?: string;
+  mobilePhone?: string;
   hasOptedOutOfEmail?: boolean;
   doNotCall?: boolean;
   engaged?: boolean;
@@ -23,7 +24,7 @@ export function evaluateContactEligibility(
       reasons.push("Contact has opted out of email.");
     }
   } else {
-    if (!contact.phone?.trim()) reasons.push("Missing phone number.");
+    if (!contact.mobilePhone?.trim()) reasons.push("Missing mobile phone number.");
     if (typeof contact.doNotCall !== "boolean") {
       reasons.push("Do Not Call status could not be verified.");
     } else if (contact.doNotCall) {
