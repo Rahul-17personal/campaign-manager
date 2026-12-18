@@ -43,8 +43,9 @@ export type EmailMergeContact = {
   accountIndustry?: string | null;
 };
 
-export function personalizeEmailText(template: string, contact: EmailMergeContact, campaignName: string) {
+export function personalizeEmailText(template: string, contact: EmailMergeContact, campaignName: string, senderName = "Your account team") {
   const values: Record<string, string> = {
+    senderName,
     firstName: contact.firstName || "there",
     lastName: contact.lastName || "",
     fullName: [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "there",
