@@ -1188,11 +1188,89 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <span>{callEligibility ? `Excluded: ${callEligibility.excluded.length}` : "Run calling eligibility check"}</span>
               </div>
             </div>
-            <div className="campaign-save-card">
+            
+          </section>
+          <section className="results-card">
+            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools">
+              <div className="result-primary-actions">
+                <button className="change-accounts-button" type="button" onClick={backToAccounts}>← Change Accounts</button>
+                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
+                  <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
+                </button>
+                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
+                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
+                </button>
+              </div>
+              <div className="result-secondary-tools">
+                <div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div>
+                <button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button>
+              </div>
+            </div></div>
+            {(emailEligibility || callEligibility) && (
+              <div className="results-eligibility-stack" aria-live="polite">
+                {emailEligibility && (
+                  <div className={emailEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                    <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
+                    {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
+                    {emailEligibility.excluded.slice(0, 5).map((item) => (
+                      <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
+                    ))}
+                    {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
+                  </div>
+                )}
+                {callEligibility && (
+                  <div className={callEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                    <strong>Calling check: {callEligibility.eligibleIds.length} eligible · {callEligibility.excluded.length} excluded</strong>
+                    {!callEligibility.verificationAvailable && <span>{callEligibility.message || "Calling eligibility could not be verified."}</span>}
+                    {callEligibility.excluded.slice(0, 5).map((item) => (
+                      <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
+                    ))}
+                    {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
+            <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
+            <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts (maximum 50)" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => {
+              selectionTouchedRef.current = true;
+              setSavedCampaign(null);
+              setCampaignSyncResult(null);
+              setEmailEligibility(null);
+              setCallEligibility(null);
+              if (e.target.checked) {
+                const alreadySelected = new Set(selected);
+                const additions = visibleContacts.filter((contact) => !alreadySelected.has(contact.id));
+                const allowed = additions.slice(0, Math.max(0, MAX_CAMPAIGN_CONTACTS - selected.length));
+                setSelected([...selected, ...allowed.map((contact) => contact.id)]);
+                setNotice(additions.length > allowed.length
+                  ? `Selected ${allowed.length} additional Contacts. A personalized email batch is limited to ${MAX_CAMPAIGN_CONTACTS}.`
+                  : "Selected the visible Contacts.");
+              } else {
+                setSelected(selected.filter((id) => !visibleContacts.some((contact) => contact.id === id)));
+                setNotice("Deselected the visible Contacts.");
+              }
+            }} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
+              {visibleContacts.map((contact) => {
+                const account = result.accounts.find((a) => a.id === contact.accountId);
+                return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} disabled={!selected.includes(contact.id) && selected.length >= MAX_CAMPAIGN_CONTACTS} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.phone || "—"}</span>{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
+              })}
+              {!visibleContacts.length && <tr><td colSpan={7} className="empty-state">No contacts match this view. Try another filter.</td></tr>}
+            </tbody></table></div>
+            <div className="table-footer">
+              <span>{visibleContacts.length} contacts shown · {selected.length} / {MAX_CAMPAIGN_CONTACTS} selected for this batch</span>
+              <span>Salesforce records remain permission-scoped to your login.</span>
+              {result.nextCursor && <button className="load-more-button" type="button" onClick={loadMore} disabled={loadingMore || autoSelecting}>
+                {loadingMore || autoSelecting ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                {autoSelecting ? "Finding default contacts..." : loadingMore ? "Loading..." : `Load 100 more · ${Math.max(0, result.totalSize - result.contacts.length).toLocaleString()} remaining`}
+              </button>}
+            </div>
+          </section>
+        <div className="campaign-save-card">
               <div className="campaign-save-heading">
                 <div>
-                  <div className="section-kicker"><Building2 size={14} /> PHASE 02 · SAVE CAMPAIGN</div>
-                  <h3>Save this audience as an email campaign</h3>
+                  <div className="section-kicker"><Building2 size={14} /> STEP 04 · SAVE CAMPAIGN</div>
+                  <h3>Save your campaign</h3>
                   <p>Each personalized email batch is limited to {MAX_CAMPAIGN_CONTACTS} eligible Contacts.</p>
                 </div>
                 <span className="campaign-batch-count">{selected.length} / {MAX_CAMPAIGN_CONTACTS}</span>
@@ -1363,83 +1441,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 </div>
               )}
             </div>
-          </section>
-          <section className="results-card">
-            <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools">
-              <div className="result-primary-actions">
-                <button className="change-accounts-button" type="button" onClick={backToAccounts}>← Change Accounts</button>
-                <button className="selection-check-button email-check" type="button" onClick={() => checkChannelEligibility("email")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
-                  <Mail size={15} /> {checkingChannel === "email" ? "Checking email..." : "Check email eligibility"}
-                </button>
-                <button className="selection-check-button call-check" type="button" onClick={() => checkChannelEligibility("call")} disabled={!selected.length || checkingChannel !== null || autoSelecting}>
-                  <Phone size={15} /> {checkingChannel === "call" ? "Checking calling..." : "Check calling eligibility"}
-                </button>
-              </div>
-              <div className="result-secondary-tools">
-                <div className="search-box"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts..." /></div>
-                <button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button>
-              </div>
-            </div></div>
-            {(emailEligibility || callEligibility) && (
-              <div className="results-eligibility-stack" aria-live="polite">
-                {emailEligibility && (
-                  <div className={emailEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
-                    <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
-                    {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
-                    {emailEligibility.excluded.slice(0, 5).map((item) => (
-                      <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
-                    ))}
-                    {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
-                  </div>
-                )}
-                {callEligibility && (
-                  <div className={callEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
-                    <strong>Calling check: {callEligibility.eligibleIds.length} eligible · {callEligibility.excluded.length} excluded</strong>
-                    {!callEligibility.verificationAvailable && <span>{callEligibility.message || "Calling eligibility could not be verified."}</span>}
-                    {callEligibility.excluded.slice(0, 5).map((item) => (
-                      <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
-                    ))}
-                    {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
-                  </div>
-                )}
-              </div>
-            )}
-            <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
-            <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
-            <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts (maximum 50)" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => {
-              selectionTouchedRef.current = true;
-              setSavedCampaign(null);
-              setCampaignSyncResult(null);
-              setEmailEligibility(null);
-              setCallEligibility(null);
-              if (e.target.checked) {
-                const alreadySelected = new Set(selected);
-                const additions = visibleContacts.filter((contact) => !alreadySelected.has(contact.id));
-                const allowed = additions.slice(0, Math.max(0, MAX_CAMPAIGN_CONTACTS - selected.length));
-                setSelected([...selected, ...allowed.map((contact) => contact.id)]);
-                setNotice(additions.length > allowed.length
-                  ? `Selected ${allowed.length} additional Contacts. A personalized email batch is limited to ${MAX_CAMPAIGN_CONTACTS}.`
-                  : "Selected the visible Contacts.");
-              } else {
-                setSelected(selected.filter((id) => !visibleContacts.some((contact) => contact.id === id)));
-                setNotice("Deselected the visible Contacts.");
-              }
-            }} /></th><th>CONTACT</th><th>ACCOUNT</th><th>EMAIL</th><th>PHONE</th><th>ENGAGEMENT</th><th>EMAIL / CALL</th></tr></thead><tbody>
-              {visibleContacts.map((contact) => {
-                const account = result.accounts.find((a) => a.id === contact.accountId);
-                return <tr key={contact.id}><td><input type="checkbox" checked={selected.includes(contact.id)} disabled={!selected.includes(contact.id) && selected.length >= MAX_CAMPAIGN_CONTACTS} onChange={() => toggleContact(contact.id)} /></td><td><div className="contact-cell"><div className="contact-avatar">{(contact.firstName || contact.name || "?").slice(0,1)}</div><div><strong>{contact.name || "Unnamed contact"}</strong><small>{contact.title || "—"}</small></div></div></td><td><span className="account-name">{account?.name ?? "—"}</span><small className="industry-label">{account?.industry || ""}</small></td><td><span className="table-text">{contact.email || "—"}</span>{contact.hasOptedOutOfEmail && <span className="mini-warning">Opted out</span>}</td><td><span className="table-text">{contact.phone || "—"}</span>{contact.doNotCall && <span className="mini-warning">Do not call</span>}</td><td><Engagement contact={contact} /></td><td><span className={contact.engagement.emailEngaged ? "activity-state yes" : "activity-state"}><Mail size={12} />{contact.engagement.emailEngaged ? "Email" : "—"}</span><span className={contact.engagement.callEngaged ? "activity-state yes" : "activity-state"}><Phone size={12} />{contact.engagement.callEngaged ? "Call" : "—"}</span></td></tr>;
-              })}
-              {!visibleContacts.length && <tr><td colSpan={7} className="empty-state">No contacts match this view. Try another filter.</td></tr>}
-            </tbody></table></div>
-            <div className="table-footer">
-              <span>{visibleContacts.length} contacts shown · {selected.length} / {MAX_CAMPAIGN_CONTACTS} selected for this batch</span>
-              <span>Salesforce records remain permission-scoped to your login.</span>
-              {result.nextCursor && <button className="load-more-button" type="button" onClick={loadMore} disabled={loadingMore || autoSelecting}>
-                {loadingMore || autoSelecting ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
-                {autoSelecting ? "Finding default contacts..." : loadingMore ? "Loading..." : `Load 100 more · ${Math.max(0, result.totalSize - result.contacts.length).toLocaleString()} remaining`}
-              </button>}
-            </div>
-          </section>
         </>}
         <footer className="page-footer"><span>Campaign Manager · Discovery workspace</span><span>Salesforce permissions respected · Tokens encrypted at rest</span></footer>
       </div>
