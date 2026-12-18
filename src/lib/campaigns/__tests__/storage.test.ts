@@ -13,6 +13,7 @@ let directory = "";
 
 function campaignInput(ownerSalesforceUserId = "005000000000001") {
   return {
+    channel: "EMAIL" as const,
     ownerSalesforceOrgId: "00D000000000001",
     ownerSalesforceUserId,
     name: "Local test campaign",
@@ -44,6 +45,7 @@ function campaignInput(ownerSalesforceUserId = "005000000000001") {
       accountIndustry: "Finance",
       email: "contact@example.test",
       phone: null,
+      mobilePhone: null,
       firstName: "Test",
       lastName: "Contact",
       status: "SELECTED" as const,
@@ -58,6 +60,9 @@ function campaignInput(ownerSalesforceUserId = "005000000000001") {
       emailSendStatus: "NOT_SENT" as const,
       emailSentAt: null,
       emailSendError: null,
+      callStatus: "NOT_STARTED" as const,
+      callAttemptedAt: null,
+      callResult: null,
     }],
   };
 }
