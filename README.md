@@ -224,7 +224,9 @@ For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm inst
 
 ### Power Automate setup (no Entra app registration)
 
-Follow [docs/POWER_AUTOMATE.md](docs/POWER_AUTOMATE.md). Create a flow under each sender's Microsoft 365 account with **When an HTTP request is received**, a shared-secret Condition, **Get my profile (V2)**, **Send an email (V2)**, and a Response action. In the Campaign Manager email composer, paste that flow's HTTP URL and the same shared secret, then select **Verify & connect**. The flow's Outlook connection determines the sender mailbox.
+Follow [docs/POWER_AUTOMATE.md](docs/POWER_AUTOMATE.md). Create a flow using **When an HTTP request is received**, a shared-secret Condition, **Get my profile (V2)**, **Send an email (V2)**, and Response actions. Add `POWER_AUTOMATE_FLOW_URL` and `POWER_AUTOMATE_SHARED_SECRET` to the local `.env` file. The composer verifies the flow automatically when opened and reads the sender address from **Get my profile (V2)**.
+
+The flow's Office 365 Outlook connector connection determines the sender. Signing into Power Automate establishes that connector connection; Campaign Manager does not discover the flow URL from a browser login. Copy the signed trigger URL and shared secret into `.env` once, then restart the local app. The current local .env setup uses one sender flow for this app instance.
 
 This connector uses the HTTP trigger's legacy **Anyone** mode plus a signed URL and an additional shared-secret header. Your tenant may disable that legacy trigger mode; if it is unavailable, a Power Platform administrator must provide an approved alternative. Keep the URL/secret private and enable secure inputs/outputs on the trigger and Outlook action.
 
