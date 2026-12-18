@@ -288,9 +288,12 @@ export async function failLocalOrumCallEvent(
     event.status = "FAILED";
     event.error = error.slice(0, 1000);
     const contact = campaign.contacts.find((item) => item.salesforceContactId === event.salesforceContactId);
-    if (contact && contact.callStatus !== "COMPLETED") {
-      contact.callStatus = "FAILED";
-      contact.callResult = error.slice(0, 1000);
+    if (contact) {
+      // A call-disposition event means the dialing attempt has already occurred.
+      // Keep it out of future Orum exports even when Salesforce Task logging needs retry.
+      contact.callStatus = "COMPLETED";
+      contact.callAttemptedAt = event.occurredAt;
+      contact.callResult = (event.disposition + " · Salesforce Task logging failed: " + error).slice(0, 1000);
     }
     campaign.updatedAt = new Date().toISOString();
     await writeStore(store);
