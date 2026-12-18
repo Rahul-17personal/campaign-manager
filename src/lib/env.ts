@@ -36,6 +36,7 @@ const schema = z.object({
   MICROSOFT_CLIENT_SECRET: z.string().optional().default(""),
   MICROSOFT_TENANT_ID: z.string().default("common"),
   MICROSOFT_REDIRECT_URI: z.string().url().default("http://localhost:3000/api/auth/microsoft/callback"),
+  MICROSOFT_SCOPES: z.string().default("openid profile offline_access User.Read Mail.Send"),
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   ANTHROPIC_MODEL: z.string().default("claude-sonnet-4-5"),
   ORUM_ENABLED: z.string().default("false"),
