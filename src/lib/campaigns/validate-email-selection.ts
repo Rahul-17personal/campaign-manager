@@ -11,6 +11,7 @@ export type EligibleCampaignContact = {
   accountIndustry: string | null;
   email: string;
   phone: string | null;
+  mobilePhone: string | null;
   firstName: string | null;
   lastName: string | null;
   emailEngaged: boolean;
@@ -59,6 +60,7 @@ export async function validateEmailCampaignSelection(
       fields.email,
       fields.optOut,
       ...(available.has(fields.phone) ? [fields.phone] : []),
+      ...(available.has(fields.mobilePhone) ? [fields.mobilePhone] : []),
       ...(available.has(fields.firstName) ? [fields.firstName] : []),
       ...(available.has(fields.lastName) ? [fields.lastName] : []),
     ];
@@ -144,6 +146,7 @@ export async function validateEmailCampaignSelection(
       accountIndustry: account?.industry ?? null,
       email: String(record[fields.email]),
       phone: typeof record[fields.phone] === "string" ? String(record[fields.phone]) : null,
+      mobilePhone: typeof record[fields.mobilePhone] === "string" ? String(record[fields.mobilePhone]) : null,
       firstName: typeof record[fields.firstName] === "string" ? String(record[fields.firstName]) : null,
       lastName: typeof record[fields.lastName] === "string" ? String(record[fields.lastName]) : null,
       emailEngaged: Boolean(activity?.emailEngaged),
