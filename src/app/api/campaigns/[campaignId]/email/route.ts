@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api-user";
 import { getLocalCampaign } from "@/lib/campaigns/storage";
-import { getPowerAutomateConnection } from "@/lib/email/power-automate-store";
+import { verifyPowerAutomateFlow, getPowerAutomateEnvironmentSettings } from "@/lib/email/power-automate-client";
 
 export const runtime = "nodejs";
 type RouteContext = { params: Promise<{ campaignId: string }> };
@@ -14,9 +14,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const [campaign, sender] = await Promise.all([
       getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId),
-      getPowerAutomateConnection(auth.user),
+      verifyPowerAutomateFlow(),
     ]);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
+    const configured = Boolean(getPowerAutomateEnvironmentSettings());
 
     const contacts = campaign.contacts.map((contact) => ({
       id: contact.salesforceContactId,
@@ -39,11 +40,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
       },
       sender: sender ? {
         connected: true,
+        configured,
         email: sender.senderEmail,
         displayName: sender.displayName,
         provider: "Power Automate",
-        connectedAt: sender.connectedAt,
-      } : { connected: false, email: null, displayName: null, provider: "Power Automate", connectedAt: null },
+      } : { connected: false, configured, email: null, displayName: null, provider: "Power Automate" },
       batchLimit: 50,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
