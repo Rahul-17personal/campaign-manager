@@ -102,7 +102,6 @@ describe("buildSalesforceCampaignFields", () => {
       expectedRevenue: 9000,
       numSent: 3,
       currencyIsoCode: "USD",
-      ownerId: "005000000000001",
       parentId: "001000000000001",
       campaignMemberRecordTypeId: "012000000000001",
     });
@@ -121,7 +120,6 @@ describe("buildSalesforceCampaignFields", () => {
       ExpectedRevenue: 9000,
       NumberSent: 3,
       CurrencyIsoCode: "USD",
-      OwnerId: "005000000000001",
       ParentId: "001000000000001",
       CampaignMemberRecordTypeId: "012000000000001",
     });
