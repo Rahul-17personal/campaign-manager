@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["verify", "send"]
+    },
+    "to": { "type": "string" },
+    "subject": { "type": "string" },
+    "html": { "type": "string" },
+    "cc": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "bcc": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "Name": { "type": "string" },
+          "ContentBytes": { "type": "string" }
+        },
+        "required": ["Name", "ContentBytes"]
+      }
+    }
+  },
+  "required": ["action"],
+  "additionalProperties": false
+}
