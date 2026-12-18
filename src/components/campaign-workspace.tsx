@@ -9,7 +9,7 @@ import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 type Filters = { team: string; campaignType: string; countries: string[]; industries: string[]; industryGroups: string[]; lookbackDays: number };
 type Contact = {
   id: string; accountId: string; name: string; firstName: string; lastName: string;
-  email: string; phone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
+  email: string; phone: string; mobilePhone: string; title: string; hasOptedOutOfEmail: boolean; doNotCall: boolean;
   engaged: boolean; engagement: {
     emailEngaged: boolean; lastEmailAt: string | null; callEngaged: boolean; lastCallAt: string | null;
     taskEngaged: boolean; lastTaskAt: string | null;
@@ -93,6 +93,7 @@ type EligibilityResponse = {
 type SavedCampaignInfo = {
   id: string;
   name: string;
+  channel: "EMAIL" | "CALL";
   status: string;
   salesforceSyncStatus: "PENDING" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED" | "FAILED";
   salesforceCampaignId?: string | null;
@@ -217,6 +218,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
   const [emailEligibility, setEmailEligibility] = useState<EligibilityResponse | null>(null);
   const [callEligibility, setCallEligibility] = useState<EligibilityResponse | null>(null);
   const [campaignName, setCampaignName] = useState("");
+  const [campaignChannel, setCampaignChannel] = useState<"EMAIL" | "CALL">("EMAIL");
   const [campaignDetails, setCampaignDetails] = useState<CampaignDetailsState>(initialCampaignDetails);
   const [campaignMetadata, setCampaignMetadata] = useState<CampaignMetadata | null>(null);
   const [campaignMetadataLoading, setCampaignMetadataLoading] = useState(true);
@@ -235,9 +237,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
     if (tab === "task") items = items.filter((c) => c.engagement.taskEngaged);
     if (tab === "not") items = items.filter((c) => !c.engaged);
     if (tab === "email-eligible") items = items.filter((c) => !c.hasOptedOutOfEmail);
-    if (tab === "call-eligible") items = items.filter((c) => !c.doNotCall);
+    if (tab === "call-eligible") items = items.filter((c) => Boolean(c.mobilePhone.trim()) && !c.doNotCall && !c.engaged);
     const term = search.toLowerCase().trim();
-    if (term) items = items.filter((c) => [c.name, c.email, c.phone, c.title].some((v) => v.toLowerCase().includes(term)));
+    if (term) items = items.filter((c) => [c.name, c.email, c.phone, c.mobilePhone, c.title].some((v) => v.toLowerCase().includes(term)));
     return items;
   }, [result, tab, search]);
 
@@ -807,8 +809,12 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       setNotice(`Select between 1 and ${MAX_CAMPAIGN_CONTACTS} Contacts for this batch.`);
       return;
     }
-    if (!emailEligibility?.verificationAvailable || emailEligibility.eligibleIds.length !== selected.length) {
-      setNotice("Run Check email eligibility again before saving this campaign.");
+    const activeEligibility = campaignChannel === "EMAIL" ? emailEligibility : callEligibility;
+    if (!activeEligibility?.verificationAvailable || activeEligibility.eligibleIds.length !== selected.length
+      || activeEligibility.channel !== campaignChannel.toLowerCase()) {
+      setNotice(campaignChannel === "CALL"
+        ? "Run Check calling eligibility and confirm that every selected Contact has a verified MobilePhone number before saving."
+        : "Run Check email eligibility again before saving this campaign.");
       return;
     }
 
@@ -821,6 +827,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: campaignName.trim(),
+          channel: campaignChannel,
           contactIds: selected,
           lookbackDays: filters.lookbackDays,
           campaignDetails: {
@@ -1270,10 +1277,20 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               <div className="campaign-save-heading">
                 <div>
                   <div className="section-kicker"><Building2 size={14} /> STEP 04 · SAVE CAMPAIGN</div>
-                  <h3>Save your campaign</h3>
-                  <p>Each personalized email batch is limited to {MAX_CAMPAIGN_CONTACTS} eligible Contacts.</p>
+                  <h3>Save your {campaignChannel === "CALL" ? "calling" : "email"} campaign</h3>
+                  <p>{campaignChannel === "CALL"
+                    ? "Only Contacts with Salesforce MobilePhone, Do Not Call = false, and no recent engagement can be saved. Maximum " + MAX_CAMPAIGN_CONTACTS + " Contacts per batch."
+                    : "Each personalized email batch is limited to " + MAX_CAMPAIGN_CONTACTS + " eligible Contacts."}</p>
                 </div>
                 <span className="campaign-batch-count">{selected.length} / {MAX_CAMPAIGN_CONTACTS}</span>
+              </div>
+              <div className="campaign-channel-toggle" role="group" aria-label="Campaign channel">
+                <button type="button" className={campaignChannel === "EMAIL" ? "active" : ""} onClick={() => setCampaignChannel("EMAIL")} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
+                  <Mail size={14} /> Email campaign
+                </button>
+                <button type="button" className={campaignChannel === "CALL" ? "active" : ""} onClick={() => setCampaignChannel("CALL")} disabled={Boolean(savedCampaign) || savingCampaign || syncingCampaign}>
+                  <Phone size={14} /> Calling campaign
+                </button>
               </div>
               {campaignMetadataLoading && <div className="campaign-save-help">Loading Campaign fields and picklist values from Salesforce...</div>}
               {campaignMetadataError && <div className="campaign-metadata-error">{campaignMetadataError}</div>}
@@ -1397,15 +1414,20 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 </div>
               )}
               <div className="campaign-save-actions">
-                {!emailEligibility?.verificationAvailable && !savedCampaign && (
-                  <small className="campaign-save-help">Run Check email eligibility and confirm that all selected Contacts pass before saving.</small>
-                )}
+                {!savedCampaign && (() => {
+                  const activeEligibility = campaignChannel === "EMAIL" ? emailEligibility : callEligibility;
+                  return !activeEligibility?.verificationAvailable
+                    ? <small className="campaign-save-help">{campaignChannel === "CALL"
+                      ? "Run Check calling eligibility. Contacts must have Salesforce MobilePhone and Do Not Call must be explicitly false."
+                      : "Run Check email eligibility and confirm that all selected Contacts pass before saving."}</small>
+                    : null;
+                })()}
                 {!savedCampaign ? (
                   <button
                     className="primary-button campaign-save-button"
                     type="button"
                     onClick={saveCampaign}
-                    disabled={savingCampaign || syncingCampaign || campaignMetadataLoading || !campaignMetadata?.objectCreateable || !campaignName.trim() || !campaignDetails.type || !campaignDetails.status || selected.length === 0 || selected.length > MAX_CAMPAIGN_CONTACTS || !emailEligibility?.verificationAvailable || emailEligibility.eligibleIds.length !== selected.length}
+                    disabled={savingCampaign || syncingCampaign || campaignMetadataLoading || !campaignMetadata?.objectCreateable || !campaignName.trim() || !campaignDetails.type || !campaignDetails.status || selected.length === 0 || selected.length > MAX_CAMPAIGN_CONTACTS || !(campaignChannel === "EMAIL" ? emailEligibility?.verificationAvailable && emailEligibility.eligibleIds.length === selected.length : callEligibility?.verificationAvailable && callEligibility.eligibleIds.length === selected.length)}
                   >
                     {savingCampaign ? <RefreshCw size={15} className="spin" /> : <Check size={15} />}
                     {savingCampaign ? "Saving campaign..." : "Save campaign"}
@@ -1434,10 +1456,21 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                     </span>
                   </div>
                   <div className="campaign-saved-actions">
-                    <a className="secondary-button campaign-open-email" href={"/campaigns?compose=" + encodeURIComponent(savedCampaign.id)}>
-                      <Mail size={14} /> Compose & send email
-                    </a>
-                    <span>Send from your connected Microsoft 365 mailbox. Each Contact receives an individual personalized message.</span>
+                    {savedCampaign.channel === "EMAIL" ? (
+                      <>
+                        <a className="secondary-button campaign-open-email" href={"/campaigns?compose=" + encodeURIComponent(savedCampaign.id)}>
+                          <Mail size={14} /> Compose & send email
+                        </a>
+                        <span>Each Contact receives an individual personalized message.</span>
+                      </>
+                    ) : (
+                      <>
+                        <a className="secondary-button campaign-open-email" href={"/calling-campaigns"}>
+                          <Phone size={14} /> Open calling campaigns
+                        </a>
+                        <span>Saved with verified Salesforce MobilePhone numbers. Sync to Salesforce before dialing.</span>
+                      </>
+                    )}
                   </div>
                 </>
               )}
