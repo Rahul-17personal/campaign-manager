@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Download, Phone, RefreshCw, Users, X, AlertTriangle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock3, Download, ExternalLink, Phone, RefreshCw, Users, X } from "lucide-react";
 
 type CallContact = {
   id: string;
@@ -12,19 +12,28 @@ type CallContact = {
   status: "NOT_STARTED" | "QUEUED" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "SKIPPED";
   result: string | null;
 };
+type CallHistory = {
+  eventKey: string;
+  contactId: string;
+  contactName: string;
+  occurredAt: string;
+  disposition: string;
+  durationSeconds: number | null;
+  salesforceTaskId: string | null;
+  status: "COMPLETED" | "FAILED";
+  error: string | null;
+};
 type QueueData = {
   campaign: { id: string; name: string; salesforceCampaignId: string; lookbackDays: number };
   totalCount: number;
   readyCount: number;
   completedCount: number;
+  failedCount: number;
   excluded: Array<{ id: string; name: string; reasons: string[] }>;
   contacts: CallContact[];
+  callHistory: CallHistory[];
   message: string;
 };
-
-function csvCell(value: string) {
-  return '"' + value.replace(/"/g, '""') + '"';
-}
 
 export function CallingQueueDialog({
   campaignId,
@@ -35,6 +44,7 @@ export function CallingQueueDialog({
 }) {
   const [data, setData] = useState<QueueData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -58,26 +68,36 @@ export function CallingQueueDialog({
 
   useEffect(() => { void loadQueue(); }, [loadQueue]);
 
-  function exportCsv() {
-    if (!data?.contacts.length) return;
-    const rows = [
-      ["Salesforce Contact ID", "Contact Name", "Account Name", "Mobile Phone", "Email"],
-      ...data.contacts.map((contact) => [
-        contact.id,
-        contact.name,
-        contact.accountName || "",
-        contact.mobilePhone,
-        contact.email,
-      ]),
-    ];
-    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = (data.campaign.name || "calling-campaign").replace(/[^a-z0-9-_]+/gi, "-") + "-call-list.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+  async function exportForOrum() {
+    if (exporting) return;
+    setExporting(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/campaigns/" + encodeURIComponent(campaignId) + "/orum-export", {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || "Orum CSV export failed.");
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") || "";
+      const filename = disposition.match(/filename="([^"]+)"/i)?.[1] || "campaign-manager-orum.csv";
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      const count = response.headers.get("x-orum-export-count") || "eligible";
+      const excluded = response.headers.get("x-orum-excluded-count") || "0";
+      setNotice("Exported " + count + " uncalled Contacts for Orum. " + excluded + " Contact(s) were excluded by the latest Salesforce check.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Orum CSV export failed.");
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -87,9 +107,9 @@ export function CallingQueueDialog({
       <section className="calling-queue-dialog" role="dialog" aria-modal="true" aria-labelledby="calling-queue-title">
         <header className="calling-queue-header">
           <div>
-            <div className="section-kicker"><Phone size={14} /> CALLING CAMPAIGN · MOBILE NUMBER QUEUE</div>
+            <div className="section-kicker"><Phone size={14} /> ORUM · CALLING CAMPAIGN</div>
             <h2 id="calling-queue-title">{data?.campaign.name || "Calling campaign"}</h2>
-            <p>Only currently callable Salesforce Contacts are included. MobilePhone is the dialed number.</p>
+            <p>Live Salesforce eligibility is checked before exporting contacts to your Orum dialer.</p>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Close call queue"><X size={18} /></button>
         </header>
@@ -103,9 +123,15 @@ export function CallingQueueDialog({
           <>
             <div className="calling-queue-stats">
               <div><small>Total saved</small><strong>{data.totalCount}</strong></div>
-              <div><small>Callable now</small><strong>{data.readyCount}</strong></div>
-              <div><small>Completed</small><strong>{data.completedCount}</strong></div>
-              <div><small>Excluded on refresh</small><strong>{data.excluded.length}</strong></div>
+              <div><small>Ready for Orum</small><strong>{data.readyCount}</strong></div>
+              <div><small>Calls completed</small><strong>{data.completedCount}</strong></div>
+              <div><small>Call logging errors</small><strong>{data.failedCount}</strong></div>
+            </div>
+
+            <div className="calling-queue-orum-guide">
+              <div><Phone size={15} /><strong>Connect this list to Orum</strong></div>
+              <p>Export the CSV, then in Orum open <b>Search Lists → Google CSV</b> and upload it. Keep the <code>SalesforceContactId</code> and <code>CampaignManagerCampaignId</code> columns: Orum returns these columns in its webhook so Campaign Manager can match every call to the correct Salesforce Contact and campaign.</p>
+              <small>Orum receives and places the calls in its own dialer. Campaign Manager receives the call disposition afterward and logs it to Salesforce.</small>
             </div>
 
             {data.excluded.length > 0 && (
@@ -119,20 +145,21 @@ export function CallingQueueDialog({
             )}
 
             <div className="calling-queue-toolbar">
-              <div><Users size={14} /> <strong>Callable Contacts</strong><span>{data.contacts.length} currently eligible</span></div>
+              <div><Users size={14} /> <strong>Ready Contacts</strong><span>{data.contacts.length} currently eligible and not yet completed</span></div>
               <div>
-                <button className="secondary-button" type="button" onClick={() => void loadQueue()} disabled={loading}>
+                <button className="secondary-button" type="button" onClick={() => void loadQueue()} disabled={loading || exporting}>
                   <RefreshCw size={13} /> Refresh eligibility
                 </button>
-                <button className="primary-button" type="button" onClick={exportCsv} disabled={!data.contacts.length}>
-                  <Download size={13} /> Export call list
+                <button className="primary-button" type="button" onClick={exportForOrum} disabled={!data.readyCount || exporting}>
+                  {exporting ? <RefreshCw size={13} className="spin" /> : <Download size={13} />}
+                  {exporting ? "Preparing CSV..." : "Export for Orum"}
                 </button>
               </div>
             </div>
 
             <div className="calling-queue-table-wrap">
               <table className="calling-queue-table">
-                <thead><tr><th>CONTACT</th><th>ACCOUNT</th><th>MOBILE PHONE</th><th>STATUS</th><th>ACTION</th></tr></thead>
+                <thead><tr><th>CONTACT</th><th>ACCOUNT</th><th>MOBILE PHONE</th><th>STATUS</th></tr></thead>
                 <tbody>
                   {data.contacts.map((contact) => (
                     <tr key={contact.id}>
@@ -140,18 +167,41 @@ export function CallingQueueDialog({
                       <td>{contact.accountName || "—"}</td>
                       <td><strong className="calling-mobile-number">{contact.mobilePhone}</strong></td>
                       <td><span className={"calling-queue-status " + contact.status.toLowerCase()}>{contact.status.replaceAll("_", " ")}</span></td>
-                      <td><a className="primary-button calling-dial-button" href={"tel:" + contact.mobilePhone.replace(/[^0-9+]/g, "")}><Phone size={13} /> Call</a></td>
                     </tr>
                   ))}
-                  {!data.contacts.length && <tr><td colSpan={5} className="empty-state">No Contacts are currently callable. Refresh after updating Salesforce MobilePhone or Do Not Call values.</td></tr>}
+                  {!data.contacts.length && <tr><td colSpan={4} className="empty-state">No Contacts are currently ready for Orum. Refresh eligibility or check the call history below.</td></tr>}
                 </tbody>
               </table>
+            </div>
+
+            <div className="calling-queue-history">
+              <div className="calling-queue-history-heading"><div><Clock3 size={14} /><strong>Recent Orum call outcomes</strong></div><span>{data.callHistory.length} recorded</span></div>
+              {data.callHistory.length ? (
+                <div className="calling-queue-history-list">
+                  {data.callHistory.map((call) => (
+                    <article key={call.eventKey}>
+                      <div className="calling-queue-history-main">
+                        <strong>{call.contactName}</strong>
+                        <span>{call.disposition}</span>
+                        <small>{new Date(call.occurredAt).toLocaleString()} · {call.durationSeconds === null ? "Duration unavailable" : call.durationSeconds + " sec"}</small>
+                        {call.error && <small className="calling-history-error">{call.error}</small>}
+                      </div>
+                      <div className="calling-history-meta">
+                        <span className={"calling-queue-status " + call.status.toLowerCase()}>{call.status}</span>
+                        {call.salesforceTaskId && <small>Task {call.salesforceTaskId}</small>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="calling-queue-history-empty">No Orum disposition events have been received for this campaign yet.</p>
+              )}
             </div>
           </>
         ) : null}
 
         <footer className="calling-queue-footer">
-          <span>Opening Call uses your device's or computer's default tel: handler. It does not confirm call completion.</span>
+          <span>Call outcomes arrive through the signed Orum webhook and are written to Salesforce as completed Tasks. Exporting the CSV does not start dialing.</span>
           <button className="secondary-button" type="button" onClick={onClose}>Close</button>
         </footer>
       </section>
