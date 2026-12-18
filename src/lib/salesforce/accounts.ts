@@ -9,6 +9,7 @@ export type ContactSearchRecord = SfRecord & {
   LastName?: string;
   Email?: string;
   Phone?: string;
+  MobilePhone?: string;
   Title?: string;
   HasOptedOutOfEmail?: boolean;
   DoNotCall?: boolean;
@@ -78,7 +79,12 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
   const warnings: string[] = [];
   const optOutField = available.has(contactFields.optOut) ? contactFields.optOut : null;
   const doNotCallField = available.has(contactFields.doNotCall) ? contactFields.doNotCall : null;
+  const mobilePhoneField = available.has(contactFields.mobilePhone) ? contactFields.mobilePhone : null;
   const titleField = available.has(contactFields.title) ? contactFields.title : null;
+
+  if (!mobilePhoneField) {
+    warnings.push(`Contact mobile phone field "${contactFields.mobilePhone}" is not available to this Salesforce user. Calling eligibility will exclude Contacts until MobilePhone is accessible.`);
+  }
 
   if (!optOutField) {
     warnings.push(
@@ -97,6 +103,7 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
     field(contactFields.account),
     field(contactFields.email),
     field(contactFields.phone),
+    ...(mobilePhoneField ? [field(mobilePhoneField)] : []),
     field(contactFields.firstName),
     field(contactFields.lastName),
     field(contactFields.name),
@@ -137,6 +144,7 @@ export async function prepareContactSearch(client: SalesforceClient, filters: Ca
       account: contactFields.account,
       email: contactFields.email,
       phone: contactFields.phone,
+      mobilePhone: mobilePhoneField,
       firstName: contactFields.firstName,
       lastName: contactFields.lastName,
       name: contactFields.name,
@@ -183,6 +191,7 @@ export function mapContactSearchRecords(
       lastName: String(contact[fields.lastName] ?? contact.LastName ?? ""),
       email: String(contact[fields.email] ?? contact.Email ?? ""),
       phone: String(contact[fields.phone] ?? contact.Phone ?? ""),
+      mobilePhone: fields.mobilePhone ? String(contact[fields.mobilePhone] ?? contact.MobilePhone ?? "") : "",
       title: fields.title ? String(contact[fields.title] ?? "") : "",
       hasOptedOutOfEmail: fields.optOut ? Boolean(contact[fields.optOut]) : false,
       doNotCall: fields.doNotCall ? Boolean(contact[fields.doNotCall]) : false,
