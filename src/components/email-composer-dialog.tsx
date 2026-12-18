@@ -378,7 +378,7 @@ export function EmailComposerDialog({
                   <input type="password" value={flowSharedSecret} onChange={(event) => setFlowSharedSecret(event.target.value)} placeholder="The same secret configured in your flow condition" autoComplete="new-password" />
                 </label>
                 <div className="email-power-automate-footer">
-                  <small>The URL and secret are encrypted in your local .local-data folder. Do not share either value or commit them to GitHub.</small>
+                  <small>The URL and secret are encrypted in your local .local-data folder. Do not share either value or commit them to GitHub. <a href="https://github.com/Rahul-17personal/campaign-manager/blob/main/docs/POWER_AUTOMATE.md" target="_blank" rel="noreferrer">Open the Power Automate setup guide</a>.</small>
                   <div>
                     {data?.sender.connected && <button className="secondary-button" type="button" onClick={() => setShowFlowSetup(false)} disabled={connectingFlow}>Cancel</button>}
                     <button className="primary-button" type="button" onClick={() => void connectPowerAutomate()} disabled={connectingFlow || !flowUrl.trim() || flowSharedSecret.trim().length < 24}>
