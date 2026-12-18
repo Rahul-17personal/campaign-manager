@@ -34,6 +34,18 @@ prisma/
 - Email opt-out and Do Not Call flags are shown and counted. The UI includes engagement tabs and manual filters.
 - Local email campaign batches (maximum 50 Contacts) are saved in `.local-data/campaigns.json`; no local database is required.
 
+## Calling campaigns (local foundation)
+
+- Campaigns are explicitly channel-scoped as `EMAIL` or `CALL`. Older local campaign JSON records without a channel are treated as `EMAIL`.
+- Calling eligibility requires the Salesforce Contact `MobilePhone` field to be populated and the mapped `DoNotCall` field to be readable and explicitly `false`. A populated standard `Phone` field is not a substitute for `MobilePhone`.
+- Contacts with logged Email, Call, or other Task engagement inside the campaign's configured lookback window are excluded from calling eligibility, matching the current audience policy.
+- Calling eligibility is checked during selection and revalidated again when the campaign is saved and when the call queue is opened. Excluded Contacts are removed from the active queue.
+- Calling campaigns are stored separately from Email campaigns, use the same 50-Contact maximum, and sync Salesforce Campaign Members using the logged-in Salesforce user's permissions.
+- The Calling Campaigns workspace shows a call queue and exports the currently eligible list to CSV. The current **Call** action opens the device's default `tel:` handler; this is not a direct Orum or CloudTalk integration and does not prove that a call was completed.
+- Dialer-specific click-to-call, automated call disposition, recording of outcomes as Salesforce Tasks, and call-result analytics require a selected provider integration. Do not treat the `tel:` handler as a provider call API.
+
+Configure `SF_CONTACT_MOBILE_PHONE_FIELD=MobilePhone` in `.env` if your Salesforce org uses the standard MobilePhone field. `SF_CONTACT_DO_NOT_CALL_FIELD=DoNotCall` must remain readable to the logged-in Salesforce user; if it is not, calling eligibility fails closed.
+
 ## Salesforce field mappings to confirm
 
 The defaults are standard Salesforce fields. Configure custom mappings in `.env` only after checking the API names in your org.
