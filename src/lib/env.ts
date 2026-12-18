@@ -26,6 +26,7 @@ const schema = z.object({
   SF_CONTACT_ACCOUNT_FIELD: z.string().default("AccountId"),
   SF_CONTACT_EMAIL_FIELD: z.string().default("Email"),
   SF_CONTACT_PHONE_FIELD: z.string().default("Phone"),
+  SF_CONTACT_MOBILE_PHONE_FIELD: z.string().default("MobilePhone"),
   SF_CONTACT_OPT_OUT_FIELD: z.string().default("HasOptedOutOfEmail"),
   SF_CONTACT_DO_NOT_CALL_FIELD: z.string().default("DoNotCall"),
   SF_CONTACT_FIRST_NAME_FIELD: z.string().default("FirstName"),
