@@ -122,7 +122,7 @@ describe("local campaign storage", () => {
       eventKey: "orum-event-001",
       salesforceContactId: "003000000000001",
       occurredAt: "2026-12-18T09:30:00.000Z",
-      receivedAt: "2026-12-18T09:31:00.000Z",
+      receivedAt: new Date().toISOString(),
       disposition: "Meeting Booked",
       durationSeconds: 86,
       notes: "Follow up next week.",
