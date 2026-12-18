@@ -71,7 +71,7 @@ For each `call-disposition-added` event, Campaign Manager:
 - detects an existing nearby native `[Orum]` Task and reuses it instead of duplicating it;
 - updates the call queue and removes completed Contacts from subsequent exports.
 
-Salesforce field-level security must allow the campaign owner to read the Contact and create the required Task fields. Optional custom Task fields must also be createable by that Salesforce user.
+Salesforce permissions must allow the campaign owner to read the Contact and read/query and create Task records. The Task fields `Subject`, `WhoId`, and `Status` must be createable; the Task Status picklist must contain an active `Completed` value. Optional fields such as `CallDisposition`, `CallDurationInSeconds`, `Description`, and configured custom Task fields are written when create access is available. Task read access is used to detect and reuse a matching native `[Orum]` activity rather than creating a duplicate.
 
 ## 5. Local development and AWS hosting
 
