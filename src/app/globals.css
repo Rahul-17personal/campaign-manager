@@ -1438,3 +1438,20 @@
   .calling-queue-history{margin:10px}
   .calling-queue-history-list article{align-items:flex-start}
 }
+.calling-queue-webhook-config{
+  display:grid;gap:6px;margin-top:4px;padding:9px 10px;
+  border:1px solid #e1e8f3;border-radius:7px;background:#fff
+}
+.calling-queue-webhook-config>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.calling-queue-webhook-config>div strong{color:#52647c;font-size:9px}
+.calling-queue-webhook-config>div span{font-size:8px;font-weight:800}
+.calling-queue-webhook-config>div span.ready{color:#268252}
+.calling-queue-webhook-config>div span.pending{color:#a36a25}
+.calling-queue-webhook-config>code{
+  padding:6px;border-radius:5px;background:#f4f6fa;color:#6b7890;
+  font-size:8px;overflow-wrap:anywhere
+}
+.calling-queue-webhook-config .secondary-button{
+  justify-self:start;min-height:27px;padding:0 8px;font-size:8px
+}
+.calling-queue-webhook-config .webhook-warning{color:#a16c30;font-size:8px;line-height:1.5}
