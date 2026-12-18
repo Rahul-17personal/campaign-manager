@@ -60,21 +60,12 @@ export function SavedCampaignsWorkspace({ username }: { username: string }) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const campaignId = params.get("compose");
-    const mailboxStatus = params.get("mailbox");
     if (campaignId) {
       setComposerCampaignId(campaignId);
       params.delete("compose");
+      const query = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : ""));
     }
-    if (mailboxStatus === "connected") {
-      setNotice("Your Microsoft 365 mailbox is connected. Compose and send your personalized campaign emails.");
-      params.delete("mailbox");
-    }
-    if (params.has("mailError")) {
-      setError("Microsoft 365 mailbox connection could not be completed. Please try Connect Outlook again.");
-      params.delete("mailError");
-    }
-    const query = params.toString();
-    window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : ""));
   }, []);
 
   async function syncCampaign(campaign: SavedCampaign) {
