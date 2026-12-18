@@ -210,6 +210,32 @@ For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm inst
 
 1. **Phase 1 (complete):** Salesforce login, filters, account/contact discovery, engagement calculation.
 2. **Phase 2 (implemented):** Save email campaigns (maximum 50 Contacts), sync Salesforce Campaign Members, idempotent retries and saved-campaign listing.
+## Personalized email sending (local Phase 3)
+
+- A saved campaign exposes **Send email**. The composer opens with one message per Contact, a default industry-aware first-touch draft, CC/BCC, subject, rich-text formatting, personalization tokens, preview-as-recipient, inline photos and file attachments.
+- Default merge tokens are `{{firstName}}`, `{{lastName}}`, `{{fullName}}`, `{{email}}`, `{{accountName}}`, `{{industry}}`, `{{campaignName}}`, and `{{senderName}}`.
+- Claude drafting uses `ANTHROPIC_API_KEY` server-side only. With no key, a generic industry-aware starter draft still loads; custom prompt-based drafting requires the key.
+- Sending requires each Salesforce user to connect their own Microsoft 365 mailbox once. The app uses delegated Microsoft Graph `Mail.Send`, not SMTP or the Salesforce access token. Tokens are encrypted with `TOKEN_ENCRYPTION_KEY` and stored in the ignored local `.local-data/microsoft-mailboxes.json` file.
+- The send API sends one separate message per Contact, rechecks Salesforce email opt-out and recent engagement immediately before sending, enforces the 50-Contact batch cap, and tracks accepted/failed/skipped/uncertain results locally. Uncertain responses are not automatically retried; check Outlook Sent Items first.
+- Inline images and attachments use the Graph simple attachment request in this local version: maximum 8 files and 2.8 MB combined per message. Larger attachments and upload sessions are not implemented.
+- Microsoft Graph returning HTTP 202 means it accepted the send request; it is not a delivery or inbox-placement confirmation.
+- This is a local single-instance workflow. It does not yet implement a campaign daily sending quota, unsubscribe management/preferences, Salesforce EmailMessage/Task logging, delivery/bounce/open tracking, or scheduled sending. The Calling campaigns page remains a placeholder pending the dialer integration.
+
+### Microsoft 365 setup
+
+1. In Microsoft Entra admin center, register an application for your tenant. Add a **Web** redirect URI exactly matching `http://localhost:3000/api/auth/microsoft/callback`.
+2. Create a client secret and copy its value immediately. Add the delegated Microsoft Graph permissions `User.Read` and `Mail.Send`; request `openid profile offline_access` as the sign-in and refresh-token scopes. Your organization may require an administrator to grant consent.
+3. Put the application values in your local `.env`:
+   ```dotenv
+   MICROSOFT_CLIENT_ID=your-application-client-id
+   MICROSOFT_CLIENT_SECRET=your-client-secret-value
+   MICROSOFT_TENANT_ID=common
+   MICROSOFT_REDIRECT_URI=http://localhost:3000/api/auth/microsoft/callback
+   MICROSOFT_SCOPES=openid profile offline_access User.Read Mail.Send
+   ```
+4. Restart `npm run dev`, open a saved campaign and choose **Send email** → **Connect Outlook**. Sign in with the mailbox that should send the campaign. The connected mailbox is shown in the composer.
+5. For AI prompt drafting, set `ANTHROPIC_API_KEY` in `.env` and restart the dev server.
+
 3. **Phase 3 (next):** Microsoft Entra delegated OAuth and per-contact Microsoft Graph send, unsubscribe handling, local-day quota with transactional reservation, and Salesforce email Task logging.
 4. **Phase 4:** Orum adapter, dial-list integration, and per-contact outcomes once API docs/credentials are supplied.
 5. **Phase 5:** Optional Reply.io sequence integration behind a disabled feature flag.
