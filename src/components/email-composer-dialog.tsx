@@ -26,7 +26,7 @@ type CampaignEmailData = {
     lookbackDays: number;
     contacts: Recipient[];
   };
-  sender: { connected: boolean; configured: boolean; email: string | null; displayName: string | null; provider: "Power Automate" };
+  sender: { connected: boolean; configured: boolean; email: string | null; displayName: string | null; provider: "Power Automate"; error?: string | null };
   batchLimit: number;
 };
 type Draft = { subject: string; html: string; plainText: string; source: "claude" | "industry-template"; industries: string[] };
@@ -238,8 +238,10 @@ export function EmailComposerDialog({
       const details = await refreshData();
       if (details.sender.connected) {
         setNotice("Power Automate detected the Outlook sender: " + details.sender.email + ".");
+      } else if (details.sender.error) {
+        setError(details.sender.error);
       } else {
-        setNotice("No active Power Automate sender was detected. Check the .env settings and flow run history.");
+        setError("Add POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET to .env, then restart npm run dev.");
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Power Automate sender could not be detected.");
@@ -319,9 +321,11 @@ export function EmailComposerDialog({
                 {data?.sender.connected ? (
                   <small><CheckCircle2 size={12} /> Automatically detected from the flow's Microsoft 365 Outlook connection</small>
                 ) : (
-                  <small>{data?.sender.configured
-                    ? "Flow URL and secret are configured, but the flow did not return an Outlook profile."
-                    : "Add POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET to .env, then restart the app."}</small>
+                  <small>{data?.sender.error
+                    ? "Flow verification failed: " + data.sender.error
+                    : data?.sender.configured
+                      ? "Flow settings are present, but the Outlook sender could not be detected."
+                      : "Add POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET to .env, then restart the app."}</small>
                 )}
               </div>
               <div className="email-flow-actions">
