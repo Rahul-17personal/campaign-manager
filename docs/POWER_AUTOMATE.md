@@ -1,10 +1,10 @@
 # Campaign Manager — Power Automate email sender
 
-This replaces direct Microsoft Entra app registration and Microsoft Graph OAuth. Each Salesforce user connects a **Power Automate flow that they created while signed into the Microsoft 365 mailbox they want to send from**.
+This replaces direct Microsoft Entra app registration and Microsoft Graph OAuth. For the local Campaign Manager instance, configure one Power Automate HTTP trigger URL and shared secret in the project's local `.env` file. The Outlook sender identity is read from the Office 365 connection already configured inside the flow.
 
 > **Licensing check before you build:** Microsoft's current Power Automate guidance marks the **Request — When an HTTP request is received** trigger as **Premium**. The Office 365 Outlook **Send an email (V2)** connector is Standard, but the Request trigger may still require a Power Automate Premium license or trial for each applicable flow/user. Check your organization's license and DLP policy first. If the trigger is blocked or Premium isn't available, this HTTP-trigger design won't work on the base plan without an administrator-approved alternative.
 
-The Office 365 Outlook connector uses the connection selected in the flow. Leave the Outlook action's **From (Send as)** field empty: the flow owner's connected mailbox is the sender. If one central flow is shared by everyone, it sends from that central flow connection, not dynamically from each Salesforce user's mailbox.
+The Office 365 Outlook connector uses the connection selected in the flow. Leave the Outlook action's **From (Send as)** field empty: the flow's connected mailbox is the sender. The .env setup is one shared flow for this local Campaign Manager instance, not dynamic per-Salesforce-user mailbox selection.
 
 ## 1. Create a flow for your mailbox
 
@@ -104,16 +104,35 @@ Turn on **Secure inputs** and **Secure outputs** for Get my profile (V2), Send a
 
 Save and turn on the flow.
 
-## 6. Connect the flow in Campaign Manager
+## 6. Put the flow settings in your local .env
 
-1. Start Campaign Manager locally and open a saved campaign.
-2. Select **Send email**.
-3. In **Connect your Power Automate flow**, paste the full HTTP POST URL from the trigger and the shared secret from step 2.
-4. Click **Verify & connect**.
+Open the `.env` file in the Campaign Manager project root (the same folder as `package.json`). Add the following values:
 
-Campaign Manager posts an `action: "verify"` request. The flow returns the connected Outlook email address, which Campaign Manager displays in the From row. The URL and shared secret are encrypted and stored under the currently logged-in Salesforce user's identity in the ignored local `.local-data/power-automate-connections.json` file.
+```dotenv
+POWER_AUTOMATE_FLOW_URL="PASTE_THE_COMPLETE_TRIGGER_URL_HERE"
+POWER_AUTOMATE_SHARED_SECRET="PASTE_THE_SAME_SECRET_USED_IN_THE_FLOW_CONDITION"
+```
 
-Repeat the setup for each Salesforce user with their own Power Automate flow and Outlook connection. A flow created by a different account sends as that flow's connected mailbox.
+- `POWER_AUTOMATE_FLOW_URL` is the full signed HTTP POST URL copied from the Power Automate trigger, including the `sig=` parameter.
+- `POWER_AUTOMATE_SHARED_SECRET` is the same long random value used in the trigger's authorization Condition.
+- Do not commit `.env`, paste these values into GitHub, or share screenshots containing them. The actual project `.env` is ignored by Git; only the blank variable names belong in `.env.example`.
+
+Restart the local app after saving `.env`:
+
+```powershell
+# Stop the running app with Ctrl+C, then:
+npm run dev
+```
+
+When the email composer opens, Campaign Manager automatically calls the flow with `action: "verify"`. The flow's **Get my profile (V2)** action returns the connected Outlook email and display name; those are displayed in the From row. The **Refresh sender** button repeats this verification.
+
+### What the Microsoft 365 sign-in does — and does not do
+
+Sign in to Power Automate with the Microsoft 365 account whose mailbox should send the campaign. When you add **Office 365 Outlook → Send an email (V2)**, create/select that account's connector connection. The flow will send through that connection, and **Get my profile (V2)** reports the sender address automatically.
+
+Campaign Manager does **not** open a separate Microsoft login window or discover a flow URL merely by detecting that you're signed in to the Power Automate website. You copy the flow's trigger URL and shared secret into `.env` once. The mailbox identity is then read from the flow itself.
+
+For this local single-instance setup, all sends use the Outlook connection configured in that one flow. If several Salesforce users sign in to the same local app, they will all send through that flow's mailbox. Per-Salesforce-user sender routing is not implemented in this .env mode.
 
 ## Capabilities and limits in this local connector version
 
@@ -123,5 +142,5 @@ Repeat the setup for each Salesforce user with their own Power Automate flow and
 - Photos are included as **file attachments**. The standard Send an email (V2) action mapping in this flow does not implement Content-ID inline images; do not use CID image placeholders with this connector.
 - Maximum 8 files and 2.8 MB combined per message in this local implementation.
 - The flow's successful Response means the Outlook connector action completed. It does not prove inbox delivery. Check the sender's Sent Items for the message.
-- The generated URL and shared secret are sensitive. Do not paste them into chat, source code, screenshots, GitHub, or logs.
+- The trigger URL and shared secret in `.env` are sensitive. Do not paste them into chat, source code, screenshots, GitHub, or logs.
 - The HTTP trigger's **Anyone (legacy)** setting is open to anyone who obtains the signed URL. Keep the URL private, keep the shared secret long/random, and enable secure inputs/outputs. This setup is for your local development workflow, not a production public service.
