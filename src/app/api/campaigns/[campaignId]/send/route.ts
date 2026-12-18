@@ -4,8 +4,7 @@ import { apiUser } from "@/lib/auth/api-user";
 import { getLocalCampaign, claimLocalCampaignEmailSend, updateLocalCampaign } from "@/lib/campaigns/storage";
 import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-selection";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
-import { getPowerAutomateCredentials } from "@/lib/email/power-automate-store";
-import { sendPowerAutomateMail, type PowerAutomateAttachment } from "@/lib/email/power-automate-client";
+import { verifyPowerAutomateFlow, sendPowerAutomateMail, type PowerAutomateAttachment } from "@/lib/email/power-automate-client";
 import { personalizeEmailText, sanitizeEmailHtml } from "@/lib/email/content";
 import { SalesforceClient } from "@/lib/salesforce/client";
 import { log } from "@/lib/logger";
@@ -68,9 +67,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "A personalized email batch must contain between 1 and " + MAX_CAMPAIGN_CONTACTS + " Contacts." }, { status: 400 });
     }
 
-    const powerAutomate = await getPowerAutomateCredentials(auth.user);
+    const powerAutomate = await verifyPowerAutomateFlow();
     if (!powerAutomate) {
-      return NextResponse.json({ error: "Connect your personal Power Automate flow before sending. The flow must use your own Office 365 Outlook connection." }, { status: 409 });
+      return NextResponse.json({ error: "Set POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET in your local .env, then restart npm run dev." }, { status: 409 });
     }
 
     claim = await claimLocalCampaignEmailSend(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId);
