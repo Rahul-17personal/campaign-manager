@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Clock3, Mail, RefreshCw, Users, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Clock3, Mail, RefreshCw, Send, Users, XCircle } from "lucide-react";
+import { EmailComposerDialog } from "@/components/email-composer-dialog";
 
 type SavedCampaign = {
   id: string;
@@ -12,6 +13,12 @@ type SavedCampaign = {
   salesforceCampaignId: string | null;
   salesforceSyncError: string | null;
   contactCount: number;
+  emailAcceptedCount: number;
+  emailFailedCount: number;
+  emailSkippedCount: number;
+  emailUnknownCount: number;
+  emailRemainingCount: number;
+  emailSendStatus: "NOT_STARTED" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED";
   createdAt: string;
   updatedAt: string;
   salesforceSyncedAt: string | null;
@@ -31,6 +38,7 @@ export function SavedCampaignsWorkspace({ username }: { username: string }) {
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [composerCampaignId, setComposerCampaignId] = useState<string | null>(null);
 
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
@@ -48,6 +56,26 @@ export function SavedCampaignsWorkspace({ username }: { username: string }) {
   }, []);
 
   useEffect(() => { void loadCampaigns(); }, [loadCampaigns]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const campaignId = params.get("compose");
+    const mailboxStatus = params.get("mailbox");
+    if (campaignId) {
+      setComposerCampaignId(campaignId);
+      params.delete("compose");
+    }
+    if (mailboxStatus === "connected") {
+      setNotice("Your Microsoft 365 mailbox is connected. Compose and send your personalized campaign emails.");
+      params.delete("mailbox");
+    }
+    if (params.has("mailError")) {
+      setError("Microsoft 365 mailbox connection could not be completed. Please try Connect Outlook again.");
+      params.delete("mailError");
+    }
+    const query = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : ""));
+  }, []);
 
   async function syncCampaign(campaign: SavedCampaign) {
     setSyncingId(campaign.id);
@@ -126,6 +154,8 @@ export function SavedCampaignsWorkspace({ username }: { username: string }) {
                         <div className="saved-campaign-meta">
                           <span><Users size={12} /> {campaign.contactCount} Contacts</span>
                           <span><Clock3 size={12} /> {new Date(campaign.createdAt).toLocaleString()}</span>
+                          <span><Mail size={12} /> {campaign.emailAcceptedCount} accepted · {campaign.emailRemainingCount} ready</span>
+                          {campaign.emailUnknownCount > 0 && <span>{campaign.emailUnknownCount} need review</span>}
                           {campaign.salesforceCampaignId && <span>SF Campaign · {campaign.salesforceCampaignId}</span>}
                         </div>
                         {campaign.salesforceSyncError && <p className="saved-campaign-error">{campaign.salesforceSyncError}</p>}
@@ -136,12 +166,22 @@ export function SavedCampaignsWorkspace({ username }: { username: string }) {
                         {campaign.salesforceSyncStatus === "COMPLETED" ? <CheckCircle2 size={13} /> : campaign.salesforceSyncStatus === "FAILED" ? <XCircle size={13} /> : <Clock3 size={13} />}
                         {statusLabel(campaign.salesforceSyncStatus)}
                       </span>
-                      {campaign.salesforceSyncStatus !== "COMPLETED" && (
-                        <button className="secondary-button saved-sync-button" type="button" onClick={() => syncCampaign(campaign)} disabled={syncingId !== null}>
-                          {syncingId === campaign.id ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
-                          {syncingId === campaign.id ? "Syncing..." : campaign.salesforceSyncStatus === "FAILED" || campaign.salesforceSyncStatus === "PARTIAL" ? "Retry sync" : "Sync to Salesforce"}
+                      <div className="saved-campaign-action-row">
+                        <button
+                          className="primary-button saved-compose-button"
+                          type="button"
+                          onClick={() => setComposerCampaignId(campaign.id)}
+                          disabled={campaign.contactCount === 0}
+                        >
+                          <Send size={14} /> {campaign.emailAcceptedCount > 0 ? "Continue email" : "Send email"}
                         </button>
-                      )}
+                        {campaign.salesforceSyncStatus !== "COMPLETED" && (
+                          <button className="secondary-button saved-sync-button" type="button" onClick={() => syncCampaign(campaign)} disabled={syncingId !== null}>
+                            {syncingId === campaign.id ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
+                            {syncingId === campaign.id ? "Syncing..." : campaign.salesforceSyncStatus === "FAILED" || campaign.salesforceSyncStatus === "PARTIAL" ? "Retry sync" : "Sync to Salesforce"}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -150,6 +190,13 @@ export function SavedCampaignsWorkspace({ username }: { username: string }) {
           </section>
         </div>
       </section>
+      {composerCampaignId && (
+        <EmailComposerDialog
+          campaignId={composerCampaignId}
+          onClose={() => setComposerCampaignId(null)}
+          onSent={() => { void loadCampaigns(); }}
+        />
+      )}
     </main>
   );
 }
