@@ -32,7 +32,7 @@ export function validatePowerAutomateFlowUrl(value: string) {
   const allowedHost = url.hostname.endsWith(".logic.azure.com")
     || url.hostname.endsWith(".api.powerplatform.com");
   if (url.protocol !== "https:" || !allowedHost || !url.searchParams.has("sig")) {
-    throw new Error("POWER_AUTOMATE_FLOW_URL must be the signed HTTPS URL copied from your Power Automate HTTP request trigger, including its sig parameter.");
+    throw new Error("POWER_AUTOMATE_FLOW_URL must be the signed HTTPS URL copied from your Power Automate HTTP request trigger, including its signature (sig) parameter.");
   }
   return url.toString();
 }
