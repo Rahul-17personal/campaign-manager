@@ -65,6 +65,17 @@ describe("evaluateContactEligibility", () => {
     })).toEqual({ eligible: true, reasons: [] });
   });
 
+  it("does not treat the standard Phone field as a substitute for MobilePhone", () => {
+    expect(evaluateContactEligibility("call", {
+      phone: "+1 555 0100",
+      mobilePhone: "",
+      doNotCall: false,
+    })).toEqual({
+      eligible: false,
+      reasons: ["Missing mobile phone number."],
+    });
+  });
+
   it("fails closed when Do Not Call status cannot be verified", () => {
     const result = evaluateContactEligibility("call", { mobilePhone: "+1 555 0100" });
     expect(result.eligible).toBe(false);
