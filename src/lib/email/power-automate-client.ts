@@ -91,8 +91,20 @@ async function invokePowerAutomate(
   }
 }
 
-export async function verifyPowerAutomateFlow() {
-  const settings = getPowerAutomateEnvironmentSettings();
+export async function verifyPowerAutomateFlow(flowUrlOverride?: string, sharedSecretOverride?: string) {
+  let settings = getPowerAutomateEnvironmentSettings();
+  if (flowUrlOverride !== undefined || sharedSecretOverride !== undefined) {
+    if (!flowUrlOverride || !sharedSecretOverride) {
+      throw new Error("Both Power Automate flow URL and shared secret must be provided together.");
+    }
+    if (sharedSecretOverride.trim().length < 24) {
+      throw new Error("Use a shared secret of at least 24 characters.");
+    }
+    settings = {
+      flowUrl: validatePowerAutomateFlowUrl(flowUrlOverride),
+      sharedSecret: sharedSecretOverride.trim(),
+    };
+  }
   if (!settings) return null;
   const response = await invokePowerAutomate(settings.flowUrl, settings.sharedSecret, { action: "verify" });
   if (response.connected !== true || !response.senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(response.senderEmail)) {
