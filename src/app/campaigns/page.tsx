@@ -10,5 +10,5 @@ export default async function CampaignsPage() {
   if (!userId) redirect("/");
   const user = await getSalesforceUserById(userId);
   if (!user) redirect("/");
-  return <SavedCampaignsWorkspace username={user.salesforceUsername ?? "Salesforce user"} />;
+  return <SavedCampaignsWorkspace username={user.salesforceUsername ?? "Salesforce user"} channel="EMAIL" />;
 }
