@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api-user";
 import { env } from "@/lib/env";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   const auth = await apiUser(request, "orum-integration-status");
   if (auth.response || !auth.user) return auth.response;
 
