@@ -1,12 +1,10 @@
+import { env } from "@/lib/env";
+
 export type PowerAutomateCredentials = {
-  connection: {
-    senderEmail: string;
-    displayName: string;
-    connectedAt: string;
-    lastVerifiedAt: string;
-  };
   flowUrl: string;
   sharedSecret: string;
+  senderEmail: string;
+  displayName: string;
 };
 
 export type PowerAutomateAttachment = {
@@ -29,14 +27,27 @@ export function validatePowerAutomateFlowUrl(value: string) {
   try {
     url = new URL(value);
   } catch {
-    throw new Error("Paste a valid Power Automate HTTP trigger URL.");
+    throw new Error("Set POWER_AUTOMATE_FLOW_URL in .env to your complete Power Automate HTTP trigger URL.");
   }
   const allowedHost = url.hostname.endsWith(".logic.azure.com")
     || url.hostname.endsWith(".api.powerplatform.com");
   if (url.protocol !== "https:" || !allowedHost || !url.searchParams.has("sig")) {
-    throw new Error("Use the HTTPS URL copied from a Power Automate 'When an HTTP request is received' trigger. The trigger URL must include its signature (sig).");
+    throw new Error("POWER_AUTOMATE_FLOW_URL must be the signed HTTPS URL copied from your Power Automate HTTP request trigger, including its sig parameter.");
   }
   return url.toString();
+}
+
+export function getPowerAutomateEnvironmentSettings() {
+  const flowUrl = env.POWER_AUTOMATE_FLOW_URL.trim();
+  const sharedSecret = env.POWER_AUTOMATE_SHARED_SECRET.trim();
+  if (!flowUrl && !sharedSecret) return null;
+  if (!flowUrl || !sharedSecret) {
+    throw new Error("Set both POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET in .env, then restart npm run dev.");
+  }
+  if (sharedSecret.length < 24) {
+    throw new Error("POWER_AUTOMATE_SHARED_SECRET must be at least 24 characters long.");
+  }
+  return { flowUrl: validatePowerAutomateFlowUrl(flowUrl), sharedSecret };
 }
 
 async function invokePowerAutomate(
@@ -80,17 +91,16 @@ async function invokePowerAutomate(
   }
 }
 
-export async function verifyPowerAutomateFlow(flowUrl: string, sharedSecret: string) {
-  const safeUrl = validatePowerAutomateFlowUrl(flowUrl);
-  if (sharedSecret.trim().length < 24) {
-    throw new Error("Use a shared secret of at least 24 characters in both Campaign Manager and your Power Automate flow.");
-  }
-  const response = await invokePowerAutomate(safeUrl, sharedSecret, { action: "verify" });
+export async function verifyPowerAutomateFlow() {
+  const settings = getPowerAutomateEnvironmentSettings();
+  if (!settings) return null;
+  const response = await invokePowerAutomate(settings.flowUrl, settings.sharedSecret, { action: "verify" });
   if (response.connected !== true || !response.senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(response.senderEmail)) {
-    throw new Error("The flow responded, but did not return a verified senderEmail. Add the 'Get my profile (V2)' and Response steps shown in the Campaign Manager setup guide.");
+    throw new Error("The flow responded, but did not return a verified senderEmail. Add 'Get my profile (V2)' and the verification Response step from docs/POWER_AUTOMATE.md.");
   }
   return {
-    flowUrl: safeUrl,
+    flowUrl: settings.flowUrl,
+    sharedSecret: settings.sharedSecret,
     senderEmail: response.senderEmail,
     displayName: response.displayName || response.senderEmail,
   };
@@ -123,7 +133,7 @@ export async function sendPowerAutomateMail(
     throw new Error(response.error || response.message || "Power Automate did not confirm that Outlook accepted this email.");
   }
   return {
-    senderEmail: response.senderEmail || credentials.connection.senderEmail,
-    displayName: response.displayName || credentials.connection.displayName,
+    senderEmail: response.senderEmail || credentials.senderEmail,
+    displayName: response.displayName || credentials.displayName,
   };
 }
