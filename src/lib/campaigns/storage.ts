@@ -93,7 +93,20 @@ async function readStore(): Promise<LocalCampaignStore> {
     if (parsed.version !== 1 || !Array.isArray(parsed.campaigns) || !Array.isArray(parsed.auditEvents)) {
       throw new Error("Local campaign store has an unsupported or invalid format.");
     }
-    return parsed as LocalCampaignStore;
+    const store = parsed as LocalCampaignStore;
+    // Backfill fields for campaign JSON files created before the email workflow.
+    for (const campaign of store.campaigns) {
+      campaign.emailSendStatus ??= "NOT_STARTED";
+      campaign.emailSendStartedAt ??= null;
+      for (const contact of campaign.contacts) {
+        contact.accountName ??= null;
+        contact.accountIndustry ??= null;
+        contact.emailSendStatus ??= "NOT_SENT";
+        contact.emailSentAt ??= null;
+        contact.emailSendError ??= null;
+      }
+    }
+    return store;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return { version: 1, campaigns: [], auditEvents: [] };
