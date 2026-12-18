@@ -38,6 +38,8 @@ function campaignInput(ownerSalesforceUserId = "005000000000001") {
       salesforceContactId: "003000000000001",
       salesforceAccountId: "001000000000001",
       salesforceCampaignMemberId: null,
+      accountName: "Example Account",
+      accountIndustry: "Finance",
       email: "contact@example.test",
       phone: null,
       firstName: "Test",
@@ -51,6 +53,9 @@ function campaignInput(ownerSalesforceUserId = "005000000000001") {
       taskEngaged: false,
       lastTaskActivityAt: null,
       failureReason: null,
+      emailSendStatus: "NOT_SENT" as const,
+      emailSentAt: null,
+      emailSendError: null,
     }],
   };
 }
