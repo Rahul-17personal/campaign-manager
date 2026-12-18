@@ -62,18 +62,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
     );
     if (!updated) throw new Error("Calling campaign disappeared from local storage.");
 
-    const contacts = validation.eligibleContacts.map((contact) => {
-      const saved = updated.contacts.find((item) => item.salesforceContactId === contact.salesforceContactId);
-      return {
-        id: contact.salesforceContactId,
-        name: [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "Unnamed Contact",
-        accountName: contact.accountName,
-        email: contact.email,
-        mobilePhone: contact.mobilePhone,
-        status: saved?.callStatus ?? "NOT_STARTED",
-        result: saved?.callResult ?? null,
-      };
-    });
+    const contacts = validation.eligibleContacts
+      .map((contact) => {
+        const saved = updated.contacts.find((item) => item.salesforceContactId === contact.salesforceContactId);
+        return {
+          id: contact.salesforceContactId,
+          name: [contact.firstName, contact.lastName].filter(Boolean).join(" ") || "Unnamed Contact",
+          accountName: contact.accountName,
+          email: contact.email,
+          mobilePhone: contact.mobilePhone,
+          status: saved?.callStatus ?? "NOT_STARTED",
+          result: saved?.callResult ?? null,
+        };
+      })
+      .filter((contact) => contact.status !== "COMPLETED" && contact.status !== "IN_PROGRESS");
 
     return NextResponse.json({
       campaign: {
@@ -85,6 +87,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       totalCount: updated.contacts.length,
       readyCount: contacts.filter((contact) => contact.status === "NOT_STARTED" || contact.status === "FAILED").length,
       completedCount: updated.contacts.filter((contact) => contact.callStatus === "COMPLETED").length,
+      failedCount: updated.contacts.filter((contact) => contact.callStatus === "FAILED").length,
       excluded: validation.excluded,
       contacts,
       message: validation.excluded.length
