@@ -1188,26 +1188,6 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <span>{callEligibility ? `Excluded: ${callEligibility.excluded.length}` : "Run calling eligibility check"}</span>
               </div>
             </div>
-            {emailEligibility && (
-              <div className={emailEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
-                <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
-                {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
-                {emailEligibility.excluded.slice(0, 5).map((item) => (
-                  <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
-                ))}
-                {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
-              </div>
-            )}
-            {callEligibility && (
-              <div className={callEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
-                <strong>Calling check: {callEligibility.eligibleIds.length} eligible · {callEligibility.excluded.length} excluded</strong>
-                {!callEligibility.verificationAvailable && <span>{callEligibility.message || "Calling eligibility could not be verified."}</span>}
-                {callEligibility.excluded.slice(0, 5).map((item) => (
-                  <span key={item.id}>{item.id.slice(-5)}: {item.reasons.join(" ")}</span>
-                ))}
-                {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
-              </div>
-            )}
             <div className="campaign-save-card">
               <div className="campaign-save-heading">
                 <div>
@@ -1400,6 +1380,30 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
                 <button className="icon-button" onClick={nextToContacts} title="Refresh selected Account contacts"><RefreshCw size={16} /></button>
               </div>
             </div></div>
+            {(emailEligibility || callEligibility) && (
+              <div className="results-eligibility-stack" aria-live="polite">
+                {emailEligibility && (
+                  <div className={emailEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                    <strong>Email check: {emailEligibility.eligibleIds.length} eligible · {emailEligibility.excluded.length} excluded</strong>
+                    {!emailEligibility.verificationAvailable && <span>{emailEligibility.message || "Email eligibility could not be verified."}</span>}
+                    {emailEligibility.excluded.slice(0, 5).map((item) => (
+                      <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
+                    ))}
+                    {emailEligibility.excluded.length > 5 && <span>And {emailEligibility.excluded.length - 5} more excluded Contacts.</span>}
+                  </div>
+                )}
+                {callEligibility && (
+                  <div className={callEligibility.verificationAvailable ? "eligibility-result" : "eligibility-result blocked"}>
+                    <strong>Calling check: {callEligibility.eligibleIds.length} eligible · {callEligibility.excluded.length} excluded</strong>
+                    {!callEligibility.verificationAvailable && <span>{callEligibility.message || "Calling eligibility could not be verified."}</span>}
+                    {callEligibility.excluded.slice(0, 5).map((item) => (
+                      <span key={item.id}><strong>{item.name || "Unnamed Contact"}</strong>: {item.reasons.join(" ")}</span>
+                    ))}
+                    {callEligibility.excluded.length > 5 && <span>And {callEligibility.excluded.length - 5} more excluded Contacts.</span>}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="tabs">{[["all","All contacts"],["not","Not engaged"],["email","Email activity"],["call","Call activity"],["task","Other tasks"],["email-eligible","Email eligible"],["call-eligible","Call eligible"]].map(([id,label]) => <button key={id} className={tab === id ? "tab active-tab" : "tab"} onClick={() => setTab(id)}>{label}</button>)}</div>
             <div className="exclusion-note"><span>Excluded from email in loaded contacts: <b>{result.summary.excludedFromEmail}</b></span><span>Excluded from calling in loaded contacts: <b>{result.summary.excludedFromCalling}</b></span><span className="lookback-note">Activity window: {filters.lookbackDays} days</span></div>
             <div className="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select visible contacts (maximum 50)" checked={visibleContacts.length > 0 && visibleContacts.every(c => selected.includes(c.id))} onChange={(e) => {
