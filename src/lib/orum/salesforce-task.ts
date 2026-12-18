@@ -24,7 +24,7 @@ function availablePicklistValue(
 }
 
 function soqlDateTime(date: Date) {
-  return date.toISOString().replace("T", " ").replace("Z", "");
+  return date.toISOString();
 }
 
 export async function logOrumCallToSalesforce(
