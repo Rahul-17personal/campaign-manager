@@ -75,7 +75,7 @@ export type LocalCampaign = {
   createdAt: string;
   updatedAt: string;
   contacts: LocalCampaignContact[];
-  orumCallEvents: LocalOrumCallEvent[];
+  orumCallEvents?: LocalOrumCallEvent[];
 };
 
 type LocalAuditEvent = {
@@ -168,12 +168,15 @@ export async function listLocalCampaigns(
   });
 }
 
-export async function createLocalCampaign(input: Omit<LocalCampaign, "id" | "createdAt" | "updatedAt">): Promise<LocalCampaign> {
+export async function createLocalCampaign(
+  input: Omit<LocalCampaign, "id" | "createdAt" | "updatedAt" | "orumCallEvents"> & { orumCallEvents?: LocalOrumCallEvent[] },
+): Promise<LocalCampaign> {
   return serialize(async () => {
     const store = await readStore();
     const now = new Date().toISOString();
     const campaign: LocalCampaign = {
       ...input,
+      orumCallEvents: input.orumCallEvents ?? [],
       id: randomUUID(),
       createdAt: now,
       updatedAt: now,
