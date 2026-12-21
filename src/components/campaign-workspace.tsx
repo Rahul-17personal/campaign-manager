@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Activity, ArrowRight, ArrowUpDown, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpDown, BarChart3, Building2, Check, ChevronDown, CircleHelp, Filter, Mail, Phone, RefreshCw, Search, Sparkles, Users, X } from "lucide-react";
 import { INDUSTRIES_BY_GROUP, INDUSTRY_GROUPS, SALESFORCE_INDUSTRIES } from "@/lib/campaigns/industry-options";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 
@@ -908,7 +908,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
       <div className="workspace-label">WORKSPACE</div>
       <a className="nav-link active"><Search size={17} /> Discover contacts</a>
       <a className="nav-link" href="/campaigns"><Mail size={17} /> Email campaigns</a>
-      <a className="nav-link" href="/calling-campaigns"><Phone size={17} /> Calling campaigns</a>
+      <a className="nav-link" href="/calling-campaigns"><Phone size={17} /> Calling campaigns</a>\n      <a className="nav-link" href="/reports"><BarChart3 size={17} /> Reports</a>
       <div className="sidebar-bottom">
         <div className="help-link"><CircleHelp size={16} /> Help & setup</div>
         <div className="user-chip"><div className="avatar">{username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{username}</strong><small>Salesforce connected</small></div><button className="logout" onClick={logout} title="Sign out"><ArrowRight size={15} /></button></div>
