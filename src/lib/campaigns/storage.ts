@@ -191,28 +191,23 @@ export type CampaignVisibilityScope = {
   ownerSalesforceUserIds: string[];
   allOrg?: boolean;
 };
+type CampaignOwnerScope = string | CampaignVisibilityScope;
 
-function belongsToUser(
-  campaign: LocalCampaign,
-  salesforceOrgId: string | null,
-  salesforceUserId: string,
-  visibility?: CampaignVisibilityScope,
-) {
+function belongsToUser(campaign: LocalCampaign, salesforceOrgId: string | null, ownerScope: CampaignOwnerScope) {
   if (campaign.ownerSalesforceOrgId !== salesforceOrgId) return false;
-  if (visibility?.allOrg) return salesforceOrgId !== null;
-  if (visibility) return visibility.ownerSalesforceUserIds.includes(campaign.ownerSalesforceUserId);
-  return campaign.ownerSalesforceUserId === salesforceUserId;
+  if (typeof ownerScope === "string") return campaign.ownerSalesforceUserId === ownerScope;
+  if (ownerScope.allOrg) return salesforceOrgId !== null;
+  return ownerScope.ownerSalesforceUserIds.includes(campaign.ownerSalesforceUserId);
 }
 
 export async function listLocalCampaigns(
   salesforceOrgId: string | null,
-  salesforceUserId: string,
-  visibility?: CampaignVisibilityScope,
+  ownerScope: CampaignOwnerScope,
 ): Promise<LocalCampaign[]> {
   return serialize(async () => {
     const store = await readStore();
     return store.campaigns
-      .filter((campaign) => belongsToUser(campaign, salesforceOrgId, salesforceUserId, visibility))
+      .filter((campaign) => belongsToUser(campaign, salesforceOrgId, ownerScope))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
 }
@@ -352,13 +347,12 @@ export async function failLocalOrumCallEvent(
 export async function getLocalCampaign(
   campaignId: string,
   salesforceOrgId: string | null,
-  salesforceUserId: string,
-  visibility?: CampaignVisibilityScope,
+  ownerScope: CampaignOwnerScope,
 ): Promise<LocalCampaign | null> {
   return serialize(async () => {
     const store = await readStore();
     return store.campaigns.find(
-      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, salesforceUserId, visibility),
+      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, ownerScope),
     ) ?? null;
   });
 }
@@ -366,13 +360,12 @@ export async function getLocalCampaign(
 export async function claimLocalCampaignSync(
   campaignId: string,
   salesforceOrgId: string | null,
-  salesforceUserId: string,
-  visibility?: CampaignVisibilityScope,
+  ownerScope: CampaignOwnerScope,
 ): Promise<{ campaign: LocalCampaign | null; conflict: boolean }> {
   return serialize(async () => {
     const store = await readStore();
     const campaign = store.campaigns.find(
-      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId, visibility),
+      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, ownerScope),
     );
     if (!campaign) return { campaign: null, conflict: false };
 
@@ -395,13 +388,12 @@ export async function claimLocalCampaignSync(
 export async function claimLocalCampaignEmailSend(
   campaignId: string,
   salesforceOrgId: string | null,
-  salesforceUserId: string,
-  visibility?: CampaignVisibilityScope,
+  ownerScope: CampaignOwnerScope,
 ): Promise<{ campaign: LocalCampaign | null; conflict: boolean }> {
   return serialize(async () => {
     const store = await readStore();
     const campaign = store.campaigns.find(
-      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId, visibility),
+      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, ownerScope),
     );
     if (!campaign) return { campaign: null, conflict: false };
 
@@ -425,14 +417,13 @@ export async function claimLocalCampaignEmailSend(
 export async function updateLocalCampaign(
   campaignId: string,
   salesforceOrgId: string | null,
-  salesforceUserId: string,
+  ownerScope: CampaignOwnerScope,
   update: (campaign: LocalCampaign) => LocalCampaign,
-  visibility?: CampaignVisibilityScope,
 ): Promise<LocalCampaign | null> {
   return serialize(async () => {
     const store = await readStore();
     const index = store.campaigns.findIndex(
-      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, salesforceUserId, visibility),
+      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, ownerScope),
     );
     if (index < 0) return null;
 
