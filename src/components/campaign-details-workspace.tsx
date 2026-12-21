@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
-  ArrowLeft, Building2, CalendarClock, CheckCircle2, Clock3, Mail, Phone,
+  ArrowLeft, BarChart3, Building2, CalendarClock, CheckCircle2, Clock3, Mail, Phone,
   RefreshCw, Users, XCircle, Search, ExternalLink
 } from "lucide-react";
 
@@ -112,7 +112,7 @@ export function CampaignDetailsWorkspace() {
         <div className="workspace-label">WORKSPACE</div>
         <Link className="nav-link" href="/dashboard"><Users size={17} /> Discover contacts</Link>
         <Link className={"nav-link " + (isEmail ? "active" : "")} href="/campaigns"><Mail size={17} /> Email campaigns</Link>
-        <Link className={"nav-link " + (!isEmail ? "active" : "")} href="/calling-campaigns"><Phone size={17} /> Calling campaigns</Link>
+        <Link className={"nav-link " + (!isEmail ? "active" : "")} href="/calling-campaigns"><Phone size={17} /> Calling campaigns</Link>\n        <Link className="nav-link" href="/reports"><BarChart3 size={17} /> Reports</Link>
         <div className="sidebar-bottom"><div className="help-link">Phase 02 · Campaign management</div></div>
       </aside>
       <section className="main-area">
