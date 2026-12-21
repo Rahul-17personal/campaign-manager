@@ -193,7 +193,7 @@ export function CampaignDetailsWorkspace() {
 
           {campaign.callEvents.length > 0 && <section className="campaign-detail-card">
             <div className="campaign-detail-card-heading"><div><span className="section-kicker">CALL HISTORY</span><h2>Orum call events</h2></div></div>
-            <div className="campaign-detail-events">{campaign.callEvents.map((event, index) => <article key={String(event.eventKey ?? index)}><strong>{String(event.disposition ?? "Call event")}</strong><span>{dateTime(String(event.occurredAt ?? ""))}</span><p>{String(event.notes ?? event.error ?? "No additional notes")}</p>{event.salesforceTaskId && <small>Salesforce Task: {String(event.salesforceTaskId)}</small>}</article>)}</div>
+            <div className="campaign-detail-events">{campaign.callEvents.map((event, index) => <article key={String(event.eventKey ?? index)}><strong>{String(event.disposition ?? "Call event")}</strong><span>{dateTime(String(event.occurredAt ?? ""))}</span><p>{String(event.notes ?? event.error ?? "No additional notes")}</p>{typeof event.salesforceTaskId === "string" && <small>Salesforce Task: {event.salesforceTaskId}</small>}</article>)}</div>
           </section>}
         </div>
       </section>
