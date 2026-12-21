@@ -26,6 +26,8 @@ type CadenceSummary = {
 type SavedCampaign = {
   id: string;
   name: string;
+  createdBy: string;
+  ownerRoleName: string;
   channel: CampaignChannel;
   status: string;
   salesforceSyncStatus: "PENDING" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED" | "FAILED";
@@ -224,6 +226,7 @@ export function SavedCampaignsWorkspace({
                         <h3><Link className="saved-campaign-title-link" href={"/campaigns/" + encodeURIComponent(campaign.id)}>{campaign.name}<ArrowRight size={13} /></Link></h3>
                         <div className="saved-campaign-meta">
                           <span><Users size={12} /> {campaign.contactCount} Contacts</span>
+                          <span><Users size={12} /> {campaign.createdBy} · {campaign.ownerRoleName}</span>
                           <span><Clock3 size={12} /> {new Date(campaign.createdAt).toLocaleString()}</span>
                           {isCalling ? (
                             <span><Phone size={12} /> {campaign.callReadyCount} callable · {campaign.callCompletedCount} completed</span>
