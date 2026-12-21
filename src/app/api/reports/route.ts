@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api-user";
 import { listLocalCampaigns } from "@/lib/campaigns/storage";
+import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
+import { soqlIn } from "@/lib/salesforce/field-map";
+import { log } from "@/lib/logger";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +33,45 @@ export async function GET(request: NextRequest) {
     const stored = await listLocalCampaigns(auth.user.salesforceOrgId, auth.user.salesforceUserId);
     const selected = stored.filter((campaign) => !cutoff || Date.parse(campaign.createdAt) >= cutoff.getTime());
 
+    // Resolve the stored Salesforce campaign owner/creator ID to a display name.
+    // The local campaign owner is the authenticated Salesforce user who created it.
+    const creatorIds = [...new Set(selected.map((campaign) => campaign.ownerSalesforceUserId).filter(Boolean))];
+    const creatorNames = new Map<string, { name: string; username: string | null }>();
+    if (auth.user.salesforceUsername) {
+      creatorNames.set(auth.user.salesforceUserId, {
+        name: auth.user.salesforceUsername,
+        username: auth.user.salesforceUsername,
+      });
+    }
+
+    if (creatorIds.length) {
+      try {
+        const salesforce = await SalesforceClient.forUser(auth.user.id);
+        for (let offset = 0; offset < creatorIds.length; offset += 100) {
+          const batch = creatorIds.slice(offset, offset + 100);
+          const users = await salesforce.queryAllPages<SfRecord>(
+            "SELECT Id, Name, Username FROM User WHERE Id IN " + soqlIn(batch),
+            batch.length,
+          );
+          for (const user of users) {
+            const id = user.Id;
+            const name = typeof user.Name === "string" ? user.Name : "";
+            const username = typeof user.Username === "string" ? user.Username : null;
+            if (id && (name || username)) {
+              creatorNames.set(id, { name: name || username || "Salesforce user", username });
+            }
+          }
+        }
+      } catch (error) {
+        // Keep the report available if the connected Salesforce user cannot query User.
+        log("warn", "Campaign creator names could not be resolved from Salesforce", {
+          error: error instanceof Error ? error.message : "Salesforce User lookup failed.",
+        });
+      }
+    }
+
     const campaigns = selected.map((campaign) => {
+      const creator = creatorNames.get(campaign.ownerSalesforceUserId);
       const isEmail = (campaign.channel ?? "EMAIL") === "EMAIL";
       const contacts = campaign.contacts;
       const cadence = campaign.emailCadence ?? null;
@@ -39,6 +80,10 @@ export async function GET(request: NextRequest) {
         name: campaign.name,
         channel: campaign.channel ?? "EMAIL",
         team: campaign.team || "Unassigned",
+        createdBy: creator?.name ?? (campaign.ownerSalesforceUserId === auth.user.salesforceUserId
+          ? auth.user.salesforceUsername ?? "Current Salesforce user"
+          : "Unknown Salesforce user"),
+        createdByUsername: creator?.username ?? null,
         campaignType: campaign.campaignType,
         createdAt: campaign.createdAt,
         updatedAt: campaign.updatedAt,
