@@ -24,7 +24,8 @@ Required system permissions:
 
 - **View Setup and Configuration** — Salesforce restricts reads from `PermissionSetAssignment` to users with View Setup and Configuration, Assign Permission Sets, or Manage Users. Campaign Manager checks the active assignment of this exact Permission Set; query failure never grants administrator access.
 - **View Roles and Role Hierarchy** — required when reading the `UserRole` hierarchy.
-- **View All Users** — recommended for complete campaign-owner names and role labels across the org.
+- **View All Users** — required for the complete organisation-wide team list and campaign-owner role labels.
+- **Campaign object: Read + View All Records** — required for organisation-wide Salesforce Campaign reporting. View All Records on Campaign overrides Campaign record sharing only; it does not grant access to unrelated objects.
 
 Do not grant Modify All Data or View All Data merely for Campaign Manager. The application uses its own campaign-owner scope and the signed-in user's Salesforce OAuth session.
 
@@ -32,9 +33,11 @@ Do not grant Modify All Data or View All Data merely for Campaign Manager. The a
 
 Create a Permission Set with the exact API Name `Campaign_Manager_Hierarchy_Access` and assign it to managers who should see their Salesforce role hierarchy in Campaign Manager.
 
-Required system permission:
+Required permissions:
 
 - **View Roles and Role Hierarchy**
+- **Campaign object: Read** (do not grant View All Records for managers)
+- User visibility for the signed-in manager and users in subordinate roles.
 
 The signed-in manager's Salesforce user must also be able to query the User records belonging to the subordinate roles returned by their hierarchy. If Salesforce does not return those records, Campaign Manager fails closed to the current user's own campaigns and displays a warning in Reports.
 
@@ -47,7 +50,8 @@ Standard users do not need either Permission Set for personal campaign access. T
 - The access decision is cached in-process for 30 seconds. A new login or a later request refreshes the scope after the cache expires.
 - If Salesforce denies access to setup objects, role records, or subordinate User records, access is reduced to the signed-in user's own campaigns. It is never widened on a lookup error.
 - Campaign reads and writes are scoped by both Salesforce Org ID and the verified owner scope in the server-side storage layer.
-- Reports derive team names from the campaign owner's Salesforce `UserRole.Name`. The old saved team text is used only as a fallback when owner metadata cannot be resolved.
+- Reports query active Salesforce Users within the verified scope to populate team and owner pickers, even when a role has no Campaign Manager-created campaign. Team names come from the campaign owner's Salesforce `UserRole.Name`.
+- Reports query Salesforce `Campaign` records directly. Salesforce-native campaigns are included alongside local Campaign Manager batches; records are de-duplicated by linked Salesforce Campaign ID.
 - Team and owner report filters are generated from the already-authorized campaign set. Changing a filter cannot reveal another team's data.
 
 ## Deployment and storage limitation
@@ -58,8 +62,8 @@ In production, keep `LOCAL_AUTH_MODE=database` so Salesforce users and encrypted
 
 ## Validation checklist
 
-1. Assign `Campaign_Manager_Admin` to one test administrator and confirm that Reports shows the entire connected org.
-2. Assign `Campaign_Manager_Hierarchy_Access` to a manager with at least one subordinate Salesforce role.
+1. Assign `Campaign_Manager_Admin` to one test administrator. Grant Campaign Read + View All Records and User View All Users, then confirm Reports shows all accessible org campaigns and active teams.
+2. Assign `Campaign_Manager_Hierarchy_Access` to a manager with Campaign Read (without View All Records) and at least one subordinate Salesforce role.
 3. Create campaigns as a manager, a subordinate, a same-role peer, and an unrelated user.
 4. Confirm the manager sees their own and subordinate campaigns, but not same-role peers or unrelated users.
 5. Confirm a standard user sees only their own campaigns.
