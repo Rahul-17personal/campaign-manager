@@ -236,7 +236,9 @@ export async function GET(request: NextRequest) {
 
     let campaignActions = {
       canUpdateStatus: false,
+      canCreateStatus: false,
       canSetEndDate: false,
+      canCreateEndDate: false,
       statusOptions: [] as string[],
       canDeleteFromSalesforce: false,
       warning: null as string | null,
@@ -252,7 +254,9 @@ export async function GET(request: NextRequest) {
         .map((option) => option.value);
       campaignActions = {
         canUpdateStatus: Boolean(description.updateable && statusField?.updateable),
+        canCreateStatus: Boolean(description.createable && statusField?.createable),
         canSetEndDate: Boolean(description.updateable && endDateField?.updateable),
+        canCreateEndDate: Boolean(description.createable && endDateField?.createable),
         statusOptions: requestedValues.flatMap((requested) => {
           const actual = activeValues.find((value) => value.toLowerCase() === requested.toLowerCase());
           return actual ? [actual] : [];
