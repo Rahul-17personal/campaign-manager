@@ -1973,3 +1973,250 @@ html,body{background:#f7f9fd;color:#14213d}
   .reports-kpi-card>strong{font-size:23px}
   .topbar{font-size:9px}
 }
+
+
+/* Discovery workspace refinement: improve scale, hierarchy and control clarity. */
+.sidebar .nav-link{font-size:12px}
+.sidebar .side-brand{font-size:17px}
+.sidebar .user-meta strong{font-size:11px}
+.sidebar .user-meta small{font-size:10px}
+
+.content-wrap.discover-content{
+  width:min(1600px,100%);
+  padding:38px clamp(28px,3.2vw,58px) 54px;
+}
+.discover-content .page-heading{
+  align-items:center;
+  gap:28px;
+  margin-bottom:28px;
+}
+.discover-content .page-heading .eyebrow{
+  margin:0 0 10px;
+  color:#5577b8;
+  font-size:10px;
+  letter-spacing:1.7px;
+}
+.discover-content .page-heading h1{
+  margin:0;
+  color:#142542;
+  font:800 clamp(30px,2.4vw,38px)/1.16 Manrope,sans-serif;
+  letter-spacing:-1.35px;
+}
+.discover-content .page-heading .subtitle{
+  max-width:760px;
+  margin:10px 0 0;
+  color:#718099;
+  font-size:14px;
+  line-height:1.65;
+}
+.discover-content .step-indicator{
+  flex:none;
+  gap:9px;
+  padding:8px 10px;
+  border:1px solid #e4eaf3;
+  border-radius:14px;
+  background:rgba(255,255,255,.88);
+  box-shadow:0 4px 14px rgba(25,48,87,.035);
+}
+.discover-content .step-indicator .step-item{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:auto;
+  height:auto;
+  padding:4px 7px;
+  border:1px solid transparent;
+  border-radius:9px;
+  color:#8b98ab;
+  background:transparent;
+}
+.discover-content .step-indicator .step-item b{
+  display:grid;
+  place-items:center;
+  width:29px;
+  height:29px;
+  border-radius:50%;
+  background:#f0f3f8;
+  color:#8794a8;
+  font:800 10px Manrope,sans-serif;
+}
+.discover-content .step-indicator .step-item small{
+  color:#8290a4;
+  font-size:11px;
+  font-weight:650;
+}
+.discover-content .step-indicator .step-item.step-active{
+  border-color:#dce6ff;
+  background:#f5f8ff;
+}
+.discover-content .step-indicator .step-item.step-active b{
+  background:#245be8;
+  color:#fff;
+  box-shadow:0 4px 10px rgba(36,91,232,.2);
+}
+.discover-content .step-indicator .step-item.step-active small{color:#2456ce}
+.discover-content .step-indicator .step-line{
+  width:14px;
+  background:#e6ebf3;
+}
+.discover-content .prompt-card,
+.discover-content .filter-card{
+  padding:25px 27px;
+  margin-bottom:18px;
+  border:1px solid #e2e9f3;
+  border-radius:17px;
+  box-shadow:0 9px 28px rgba(21,43,82,.055);
+}
+.discover-content .prompt-header{gap:13px}
+.discover-content .prompt-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  background:linear-gradient(145deg,#f0edff,#e8f0ff);
+  color:#6756cb;
+}
+.discover-content .prompt-header h2{
+  color:#1a2d4b;
+  font:750 16px Manrope,sans-serif;
+}
+.discover-content .prompt-header p{
+  margin-top:5px;
+  color:#8794a7;
+  font-size:12px;
+}
+.discover-content .ai-label{
+  padding:7px 10px;
+  font-size:9px;
+  letter-spacing:1.05px;
+}
+.discover-content .prompt-entry{
+  gap:12px;
+  margin-top:18px;
+}
+.discover-content .prompt-entry textarea{
+  min-height:82px;
+  padding:15px 16px;
+  border:1px solid #dfe6f0;
+  border-radius:10px;
+  color:#34445d;
+  font-size:13px;
+  line-height:1.6;
+}
+.discover-content .prompt-entry textarea::placeholder{color:#9ba7b8}
+.discover-content .ai-button{
+  min-width:164px;
+  justify-content:center;
+  padding:0 17px;
+  border:1px solid #d9defb;
+  border-radius:10px;
+  background:linear-gradient(145deg,#faf9ff,#f1f3ff);
+  color:#6554c6;
+  font-size:12px;
+}
+.discover-content .prompt-foot{
+  margin-top:12px;
+  color:#8d99aa;
+  font-size:10px;
+}
+.discover-content .prompt-foot button{font-size:10px}
+.discover-content .filter-card{padding:25px 27px 23px}
+.discover-content .section-title{
+  align-items:center;
+  margin-bottom:22px;
+}
+.discover-content .section-kicker{
+  margin-bottom:8px;
+  color:#71839e;
+  font-size:10px;
+  letter-spacing:1.25px;
+}
+.discover-content .section-title h2{
+  color:#1a2d4b;
+  font:800 19px Manrope,sans-serif;
+  letter-spacing:-.35px;
+}
+.discover-content .text-button{font-size:12px}
+.discover-content .field-grid,
+.discover-content .multi-grid{
+  gap:19px 20px;
+}
+.discover-content .multi-grid{margin-top:19px}
+.discover-content .field{gap:8px}
+.discover-content .field>span,
+.discover-content .multi-field>span{
+  color:#53647d;
+  font-size:12px;
+  font-weight:700;
+}
+.discover-content .field input,
+.discover-content .field select{
+  height:46px;
+  padding:0 13px;
+  border:1px solid #dfe6f0;
+  border-radius:9px;
+  color:#34445d;
+  font-size:13px;
+}
+.discover-content .field input::placeholder{color:#9aa7b8}
+.discover-content .select-chevron{bottom:15px;right:13px}
+.discover-content .multi-select-trigger{
+  height:46px;
+  padding:0 13px;
+  border-color:#dfe6f0;
+  border-radius:9px;
+  color:#40516b;
+  font-size:13px;
+}
+.discover-content .dropdown-summary{font-size:13px}
+.discover-content .dropdown-menu,
+.discover-content .multi-select-menu{border-radius:11px}
+.discover-content .multi-select-search{height:38px;font-size:12px}
+.discover-content .multi-select-option{min-height:34px;font-size:12px}
+.discover-content .dropdown-clear{font-size:12px}
+.discover-content .dropdown-hint{font-size:9px}
+.discover-content .sub-field-label{font-size:10px!important}
+.discover-content .filter-actions{
+  margin-top:25px;
+  padding-top:20px;
+  border-top:1px solid #edf1f6;
+}
+.discover-content .filter-actions p{
+  color:#78879c;
+  font-size:11px;
+}
+.discover-content .filter-actions .primary-button{
+  min-width:174px;
+  min-height:46px;
+  padding:0 18px;
+  border-radius:10px;
+  font-size:12px;
+}
+.discover-content .page-footer{
+  padding-top:25px;
+  color:#8f9bad;
+  font-size:10px;
+}
+@media(max-width:1100px){
+  .content-wrap.discover-content{padding:30px 26px 44px}
+  .discover-content .page-heading{align-items:flex-start;flex-direction:column;gap:16px}
+}
+@media(max-width:760px){
+  .content-wrap.discover-content{padding:22px 14px 32px}
+  .discover-content .page-heading h1{font-size:28px}
+  .discover-content .page-heading .subtitle{font-size:13px}
+  .discover-content .step-indicator{max-width:100%;gap:2px;padding:5px}
+  .discover-content .step-indicator .step-item{gap:5px;padding:4px}
+  .discover-content .step-indicator .step-item b{width:25px;height:25px}
+  .discover-content .step-indicator .step-item small{font-size:9px}
+  .discover-content .prompt-card,
+  .discover-content .filter-card{padding:18px 16px}
+  .discover-content .prompt-header h2{font-size:15px}
+  .discover-content .prompt-header p{font-size:11px}
+  .discover-content .ai-label{display:none}
+  .discover-content .prompt-entry textarea{min-height:95px}
+  .discover-content .ai-button{min-height:44px}
+  .discover-content .section-title h2{font-size:17px}
+  .discover-content .field-grid,
+  .discover-content .multi-grid{gap:15px}
+  .discover-content .filter-actions .primary-button{width:100%}
+}
