@@ -57,18 +57,31 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const fields = new Map(describe.fields.map((field) => [field.name, field]));
     const statusField = fields.get("Status");
     const endDateField = fields.get("EndDate");
-    if (!describe.updateable || !statusField?.updateable) {
+    const local = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
+    const salesforceCampaignId = local?.salesforceCampaignId ?? (local ? null : campaignId);
+    if (!local && !/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/.test(campaignId)) {
+      return NextResponse.json({ error: "Campaign was not found in your authorised scope." }, { status: 404 });
+    }
+
+    const isExistingSalesforceRecord = Boolean(salesforceCampaignId);
+    const canSetStatus = isExistingSalesforceRecord
+      ? Boolean(describe.updateable && statusField?.updateable)
+      : Boolean(local && describe.createable && statusField?.createable);
+    const canSetEndDate = isExistingSalesforceRecord
+      ? Boolean(describe.updateable && endDateField?.updateable)
+      : Boolean(local && describe.createable && endDateField?.createable);
+    if (!canSetStatus) {
       return NextResponse.json({
-        error: "Your Salesforce user does not have Edit access to Campaign Status. Ask your Salesforce administrator for Campaign Edit permission and Marketing User access.",
+        error: "Your Salesforce user cannot set Campaign Status. Existing campaigns require Campaign Edit permission; unsynced Campaign Manager drafts require Campaign Create permission.",
       }, { status: 403 });
     }
-    if (requestedStatus === "Completed" && !endDateField?.updateable) {
+    if (requestedStatus === "Completed" && !canSetEndDate) {
       return NextResponse.json({
-        error: "Your Salesforce user cannot update Campaign End Date. Campaign Edit access to End Date is required to complete a campaign.",
+        error: "Your Salesforce user cannot set Campaign End Date. The End Date field must be createable for an unsynced draft or updateable for an existing Salesforce Campaign.",
       }, { status: 403 });
     }
 
-    const allowedStatuses = (statusField.picklistValues ?? [])
+    const allowedStatuses = (statusField?.picklistValues ?? [])
       .filter((option) => option.active)
       .map((option) => option.value);
     const statusValue = allowedStatuses.find((value) => value.toLowerCase() === requestedStatus.toLowerCase());
@@ -79,8 +92,6 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }, { status: 400 });
     }
 
-    const local = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
-    const salesforceCampaignId = local?.salesforceCampaignId ?? (local ? null : campaignId);
     let previousStatus: string | null = null;
     let persistence: "SALESFORCE" | "LOCAL_UNTIL_SYNC" = "SALESFORCE";
 
