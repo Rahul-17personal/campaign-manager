@@ -232,7 +232,6 @@ export async function GET(request: NextRequest) {
 
   try {
     const stored = await listLocalCampaigns(auth.user.salesforceOrgId, auth.access.visibility);
-    const selectedLocal = stored.filter((campaign) => !cutoff || Date.parse(campaign.createdAt) >= cutoff.getTime());
     const salesforce = await SalesforceClient.forUser(auth.user.id);
 
     let users = new Map<string, SalesforceOwner>();
@@ -273,6 +272,14 @@ export async function GET(request: NextRequest) {
         error: salesforceCampaignWarning,
       });
     }
+
+    // Include a locally saved campaign when its linked Salesforce Campaign was
+    // created inside the selected range, even if the local draft itself is older.
+    const salesforceCampaignIdsInRange = new Set(salesforceCampaigns.map((campaign) => campaign.id));
+    const selectedLocal = stored.filter((campaign) =>
+      (!cutoff || Date.parse(campaign.createdAt) >= cutoff.getTime())
+      || Boolean(campaign.salesforceCampaignId && salesforceCampaignIdsInRange.has(campaign.salesforceCampaignId)),
+    );
 
     const ownerIdsToResolve = [...new Set([
       ...selectedLocal.map((campaign) => campaign.ownerSalesforceUserId),
@@ -339,8 +346,8 @@ export async function GET(request: NextRequest) {
         createdBy: creator?.name ?? "Salesforce user",
         createdByUsername: creator?.username ?? null,
         campaignType: campaign.campaignType ?? snapshot?.type ?? null,
-        createdAt: campaign.createdAt,
-        updatedAt: campaign.updatedAt,
+        createdAt: snapshot?.createdAt ?? campaign.createdAt,
+        updatedAt: snapshot?.updatedAt ?? campaign.updatedAt,
         contactCount: Math.max(contacts.length, metrics.members),
         salesforceMetrics: metrics,
         email: {
