@@ -167,7 +167,7 @@ export function SavedCampaignsWorkspace({
                     <div className="saved-campaign-main">
                       <div className="saved-campaign-icon">{isCalling ? <Phone size={17} /> : <Mail size={17} />}</div>
                       <div className="saved-campaign-details">
-                        <h3>{campaign.name}</h3>
+                        <h3><Link className="saved-campaign-title-link" href={"/campaigns/" + encodeURIComponent(campaign.id)}>{campaign.name}<ArrowRight size={13} /></Link></h3>
                         <div className="saved-campaign-meta">
                           <span><Users size={12} /> {campaign.contactCount} Contacts</span>
                           <span><Clock3 size={12} /> {new Date(campaign.createdAt).toLocaleString()}</span>
