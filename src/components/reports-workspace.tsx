@@ -1,0 +1,341 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle, ArrowLeft, BarChart3, CalendarClock, CheckCircle2, Download,
+  FileSpreadsheet, Mail, Phone, RefreshCw, Search, ShieldCheck, Target, Users, XCircle,
+} from "lucide-react";
+
+type RangeKey = "7d" | "30d" | "90d" | "all";
+type ReportCampaign = {
+  id: string;
+  name: string;
+  channel: "EMAIL" | "CALL";
+  team: string;
+  campaignType: string | null;
+  createdAt: string;
+  updatedAt: string;
+  contactCount: number;
+  email: { accepted: number; failed: number; skipped: number; uncertain: number; sending: number; notSent: number };
+  calling: { completed: number; failed: number; skipped: number; queued: number; inProgress: number; notStarted: number };
+  salesforceSyncStatus: string;
+  salesforceCampaignId: string | null;
+  cadence: null | {
+    status: string;
+    frequency: string;
+    interval: number;
+    runCount: number;
+    maxRuns: number;
+    nextRunAt: string | null;
+    lastRunAt: string | null;
+    lastRunSummary: null | {
+      attemptedCount: number; acceptedCount: number; failedCount: number;
+      skippedCount: number; unknownCount: number;
+    };
+    lastRunError: string | null;
+  };
+};
+type ReportsData = {
+  generatedAt: string;
+  range: RangeKey;
+  summary: {
+    campaignCount: number;
+    emailCampaignCount: number;
+    callingCampaignCount: number;
+    totalContacts: number;
+    salesforceSyncedCampaigns: number;
+    salesforcePendingCampaigns: number;
+    salesforcePartialCampaigns: number;
+    salesforceFailedCampaigns: number;
+    activeCadences: number;
+    pausedCadences: number;
+    completedCadences: number;
+  };
+  email: { accepted: number; failed: number; skipped: number; uncertain: number; sending: number; notSent: number };
+  calling: { completed: number; failed: number; skipped: number; queued: number; inProgress: number; notStarted: number };
+  teams: Array<{ team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number }>;
+  campaigns: ReportCampaign[];
+  dataNotes: string[];
+};
+
+const number = (value: number) => new Intl.NumberFormat("en-IN").format(value);
+const dateTime = (value: string | null) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
+};
+const statusText = (value: string) => value.toLowerCase().replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const csvCell = (value: unknown) => '"' + String(value ?? "").replaceAll('"', '""') + '"';
+
+export function ReportsWorkspace({ username }: { username: string }) {
+  const [range, setRange] = useState<RangeKey>("30d");
+  const [data, setData] = useState<ReportsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+
+  const loadReport = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/reports?range=" + range, { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Reports could not be loaded.");
+      setData(result as ReportsData);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Reports could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [range]);
+
+  useEffect(() => { void loadReport(); }, [loadReport]);
+
+  const visibleCampaigns = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!data || !term) return data?.campaigns ?? [];
+    return data.campaigns.filter((campaign) =>
+      [campaign.name, campaign.team, campaign.channel, campaign.campaignType ?? ""]
+        .some((value) => value.toLowerCase().includes(term)),
+    );
+  }, [data, query]);
+
+  function exportCsv() {
+    if (!data) return;
+    const headers = [
+      "Campaign", "Channel", "Team", "Created at", "Recipients",
+      "Email accepted (current status)", "Email failed", "Email skipped", "Email uncertain",
+      "Calls completed", "Calls failed", "Salesforce sync status",
+      "Cadence status", "Cadence run count", "Cadence max runs", "Next cadence run",
+    ];
+    const rows = visibleCampaigns.map((campaign) => [
+      campaign.name, campaign.channel, campaign.team, campaign.createdAt, campaign.contactCount,
+      campaign.email.accepted, campaign.email.failed, campaign.email.skipped, campaign.email.uncertain,
+      campaign.calling.completed, campaign.calling.failed, campaign.salesforceSyncStatus,
+      campaign.cadence?.status ?? "", campaign.cadence?.runCount ?? "", campaign.cadence?.maxRuns ?? "",
+      campaign.cadence?.nextRunAt ?? "",
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "campaign-manager-report-" + range + ".csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const summary = data?.summary;
+  const emailTotal = data ? data.email.accepted + data.email.failed + data.email.skipped + data.email.uncertain + data.email.sending + data.email.notSent : 0;
+  const callTotal = data ? data.calling.completed + data.calling.failed + data.calling.skipped + data.calling.queued + data.calling.inProgress + data.calling.notStarted : 0;
+  const maxTeamContacts = Math.max(1, ...(data?.teams.map((team) => team.contacts) ?? [1]));
+
+  return (
+    <main className="app-shell">
+      <aside className="sidebar">
+        <div className="side-brand"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></div>
+        <div className="workspace-label">WORKSPACE</div>
+        <Link className="nav-link" href="/dashboard"><Users size={17} /> Discover contacts</Link>
+        <Link className="nav-link" href="/campaigns"><Mail size={17} /> Email campaigns</Link>
+        <Link className="nav-link" href="/calling-campaigns"><Phone size={17} /> Calling campaigns</Link>
+        <Link className="nav-link active" href="/reports"><BarChart3 size={17} /> Reports</Link>
+        <div className="sidebar-bottom">
+          <div className="help-link">Manager reporting</div>
+          <div className="user-chip"><div className="avatar">{username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{username}</strong><small>Salesforce connected</small></div></div>
+        </div>
+      </aside>
+
+      <section className="main-area">
+        <header className="topbar">
+          <div><span className="breadcrumb">Workspace</span><span className="crumb-divider">/</span><strong>Reports</strong></div>
+          <div className="top-user"><span className="connection-dot" /> Salesforce connected</div>
+        </header>
+
+        <div className="content-wrap reports-wrap">
+          <div className="reports-heading">
+            <div>
+              <p className="eyebrow">MANAGEMENT · PERFORMANCE & ACTIVITY</p>
+              <h1>Campaign reports</h1>
+              <p className="subtitle">A management overview of campaign reach, email and calling outcomes, cadence activity, and Salesforce sync health.</p>
+            </div>
+            <div className="reports-heading-actions">
+              <select aria-label="Report date range" value={range} onChange={(event) => setRange(event.target.value as RangeKey)}>
+                <option value="7d">Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="90d">Last 90 days</option>
+                <option value="all">All time</option>
+              </select>
+              <button className="secondary-button" type="button" onClick={() => void loadReport()} disabled={loading}>
+                <RefreshCw size={14} className={loading ? "spin" : ""} /> Refresh
+              </button>
+              <button className="primary-button" type="button" onClick={exportCsv} disabled={!data || loading}>
+                <Download size={14} /> Export CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="reports-context-strip">
+            <div><ShieldCheck size={15} /><span>Report scope: campaigns owned by the signed-in Salesforce user</span></div>
+            <small>{data ? "Generated " + dateTime(data.generatedAt) : "Loading report data..."}</small>
+          </div>
+
+          {error && <div className="alert error"><XCircle size={16} />{error}</div>}
+
+          {loading && !data ? (
+            <div className="reports-loading"><RefreshCw size={18} className="spin" /> Building your campaign report...</div>
+          ) : data && summary ? (
+            <>
+              <div className="reports-kpi-grid">
+                <article className="reports-kpi-card">
+                  <span className="reports-kpi-icon blue"><BarChart3 size={17} /></span>
+                  <small>Campaigns created</small>
+                  <strong>{number(summary.campaignCount)}</strong>
+                  <em>{number(summary.emailCampaignCount)} email · {number(summary.callingCampaignCount)} calling</em>
+                </article>
+                <article className="reports-kpi-card">
+                  <span className="reports-kpi-icon violet"><Users size={17} /></span>
+                  <small>Campaign recipients</small>
+                  <strong>{number(summary.totalContacts)}</strong>
+                  <em>Campaign memberships, not unique people</em>
+                </article>
+                <article className="reports-kpi-card">
+                  <span className="reports-kpi-icon green"><Mail size={17} /></span>
+                  <small>Emails accepted</small>
+                  <strong>{number(data.email.accepted)}</strong>
+                  <em>{number(data.email.failed)} failed · {number(data.email.uncertain)} uncertain</em>
+                </article>
+                <article className="reports-kpi-card">
+                  <span className="reports-kpi-icon amber"><Phone size={17} /></span>
+                  <small>Calls completed</small>
+                  <strong>{number(data.calling.completed)}</strong>
+                  <em>{number(data.calling.failed)} failed · {number(data.calling.queued)} queued</em>
+                </article>
+              </div>
+
+              <div className="reports-section-grid">
+                <section className="reports-card">
+                  <div className="reports-card-heading">
+                    <div><span className="section-kicker">EMAIL PERFORMANCE</span><h2>Recipient status</h2></div>
+                    <span className="reports-card-total">{number(emailTotal)} recipients</span>
+                  </div>
+                  {[
+                    { label: "Accepted by Outlook", value: data.email.accepted, tone: "green" },
+                    { label: "Failed", value: data.email.failed, tone: "red" },
+                    { label: "Skipped by eligibility", value: data.email.skipped, tone: "amber" },
+                    { label: "Uncertain · review required", value: data.email.uncertain, tone: "violet" },
+                    { label: "Sending", value: data.email.sending, tone: "blue" },
+                    { label: "Not sent yet", value: data.email.notSent, tone: "slate" },
+                  ].map((item) => (
+                    <div className="reports-bar-row" key={item.label}>
+                      <div><span>{item.label}</span><strong>{number(item.value)}</strong></div>
+                      <div className="reports-bar-track"><span className={"reports-bar-fill " + item.tone} style={{ width: (emailTotal ? item.value / emailTotal * 100 : 0) + "%" }} /></div>
+                    </div>
+                  ))}
+                  <p className="reports-footnote">These are the latest saved statuses for campaign recipients, not a count of all historical send attempts.</p>
+                </section>
+
+                <section className="reports-card">
+                  <div className="reports-card-heading">
+                    <div><span className="section-kicker">CALLING PERFORMANCE</span><h2>Call queue status</h2></div>
+                    <span className="reports-card-total">{number(callTotal)} recipients</span>
+                  </div>
+                  {[
+                    { label: "Completed", value: data.calling.completed, tone: "green" },
+                    { label: "Failed", value: data.calling.failed, tone: "red" },
+                    { label: "Skipped", value: data.calling.skipped, tone: "amber" },
+                    { label: "Queued", value: data.calling.queued, tone: "blue" },
+                    { label: "In progress", value: data.calling.inProgress, tone: "violet" },
+                    { label: "Not started", value: data.calling.notStarted, tone: "slate" },
+                  ].map((item) => (
+                    <div className="reports-bar-row" key={item.label}>
+                      <div><span>{item.label}</span><strong>{number(item.value)}</strong></div>
+                      <div className="reports-bar-track"><span className={"reports-bar-fill " + item.tone} style={{ width: (callTotal ? item.value / callTotal * 100 : 0) + "%" }} /></div>
+                    </div>
+                  ))}
+                  <p className="reports-footnote">Call outcomes reflect the statuses currently saved against campaign contacts.</p>
+                </section>
+              </div>
+
+              <div className="reports-section-grid reports-lower-grid">
+                <section className="reports-card">
+                  <div className="reports-card-heading">
+                    <div><span className="section-kicker">TEAM BREAKDOWN</span><h2>Campaigns by team</h2></div>
+                    <span className="reports-card-total">{number(data.teams.length)} teams</span>
+                  </div>
+                  {data.teams.length ? (
+                    <div className="reports-team-list">
+                      {data.teams.map((team) => (
+                        <div className="reports-team-row" key={team.team}>
+                          <div className="reports-team-heading"><strong>{team.team}</strong><span>{number(team.campaigns)} campaigns · {number(team.contacts)} contacts</span></div>
+                          <div className="reports-bar-track"><span className="reports-bar-fill blue" style={{ width: (team.contacts / maxTeamContacts * 100) + "%" }} /></div>
+                          <small>{number(team.emailCampaigns)} email · {number(team.callingCampaigns)} calling</small>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <div className="reports-empty-small">No team data in this period.</div>}
+                </section>
+
+                <section className="reports-card">
+                  <div className="reports-card-heading">
+                    <div><span className="section-kicker">OPERATIONAL HEALTH</span><h2>Salesforce & cadence</h2></div>
+                    <span className="reports-card-total"><Target size={13} /> Live summary</span>
+                  </div>
+                  <div className="reports-health-grid">
+                    <div><small>Synced to Salesforce</small><strong className="green-text">{number(summary.salesforceSyncedCampaigns)}</strong></div>
+                    <div><small>Pending sync</small><strong>{number(summary.salesforcePendingCampaigns)}</strong></div>
+                    <div><small>Partial sync</small><strong className="amber-text">{number(summary.salesforcePartialCampaigns)}</strong></div>
+                    <div><small>Failed sync</small><strong className="red-text">{number(summary.salesforceFailedCampaigns)}</strong></div>
+                    <div><small>Active cadences</small><strong className="green-text">{number(summary.activeCadences)}</strong></div>
+                    <div><small>Paused cadences</small><strong>{number(summary.pausedCadences)}</strong></div>
+                    <div><small>Completed cadences</small><strong>{number(summary.completedCadences)}</strong></div>
+                  </div>
+                </section>
+              </div>
+
+              <section className="reports-card reports-campaign-table-card">
+                <div className="reports-card-heading reports-table-heading">
+                  <div><span className="section-kicker">CAMPAIGN REGISTER</span><h2>Campaign performance</h2><p>{number(visibleCampaigns.length)} of {number(data.campaigns.length)} campaigns</p></div>
+                  <label className="reports-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search campaign, team or channel" /></label>
+                </div>
+                <div className="reports-table-wrap">
+                  <table className="reports-table">
+                    <thead><tr><th>CAMPAIGN</th><th>TEAM</th><th>RECIPIENTS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th></tr></thead>
+                    <tbody>
+                      {visibleCampaigns.map((campaign) => (
+                        <tr key={campaign.id}>
+                          <td><Link href={"/campaigns/" + encodeURIComponent(campaign.id)} className="reports-campaign-link"><strong>{campaign.name}</strong><small>{campaign.channel === "EMAIL" ? "Email campaign" : "Calling campaign"}</small></Link></td>
+                          <td>{campaign.team}</td>
+                          <td><strong>{number(campaign.contactCount)}</strong></td>
+                          <td>{campaign.channel === "EMAIL"
+                            ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
+                            : <><strong>{number(campaign.calling.completed)} completed</strong><small>{number(campaign.calling.failed)} failed · {number(campaign.calling.queued)} queued</small></>}</td>
+                          <td><span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span></td>
+                          <td>{campaign.cadence ? <span className={"reports-status " + campaign.cadence.status.toLowerCase()}>{statusText(campaign.cadence.status)}</span> : <span className="reports-muted">—</span>}</td>
+                          <td>{new Date(campaign.createdAt).toLocaleDateString()}</td>
+                        </tr>
+                      ))}
+                      {!visibleCampaigns.length && <tr><td colSpan={7} className="reports-no-results">No campaigns match this search.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section className="reports-notes">
+                <div><AlertTriangle size={16} /><strong>How to interpret this report</strong></div>
+                <ul>
+                  <li>Period filtering is based on campaign creation date, not email send date or call date.</li>
+                  <li>Campaign recipient totals count memberships. A Contact in two campaigns is counted twice.</li>
+                  <li>“Accepted by Outlook” confirms the connector action was accepted; it does not prove inbox delivery.</li>
+                  <li>This report currently shows campaigns owned by the signed-in Salesforce user. Cross-user manager reporting requires an approved manager/team access model.</li>
+                </ul>
+              </section>
+            </>
+          ) : (
+            <div className="reports-empty"><FileSpreadsheet size={24} /><strong>No report data available</strong><span>Create or save a campaign to start building manager reports.</span></div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
