@@ -114,8 +114,6 @@ export async function GET(request: NextRequest) {
       generatedAt: generatedAt.toISOString(),
       range,
       scope: {
-        salesforceUserId: auth.user.salesforceUserId,
-        salesforceOrgId: auth.user.salesforceOrgId,
         ownerScoped: true,
       },
       summary: {
