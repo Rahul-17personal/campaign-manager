@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiCampaignUser } from "@/lib/auth/api-user";
 import { getLocalCampaign, updateLocalCampaign } from "@/lib/campaigns/storage";
 import { validateCallCampaignSelection } from "@/lib/campaigns/validate-call-selection";
 import { SalesforceClient } from "@/lib/salesforce/client";
@@ -9,12 +9,12 @@ export const runtime = "nodejs";
 type RouteContext = { params: Promise<{ campaignId: string }> };
 
 export async function GET(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaign-call-queue");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaign-call-queue");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const { campaignId } = await context.params;
 
   try {
-    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
     if ((campaign.channel ?? "EMAIL") !== "CALL") {
       return NextResponse.json({ error: "This is not a calling campaign." }, { status: 409 });
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     const updated = await updateLocalCampaign(
       campaign.id,
       auth.user.salesforceOrgId,
-      auth.user.salesforceUserId,
+      auth.access.visibility,
       (current) => ({
         ...current,
         contacts: current.contacts.map((contact) => {
