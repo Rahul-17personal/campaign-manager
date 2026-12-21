@@ -163,7 +163,7 @@ export function SavedCampaignsWorkspace({
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <div className="side-brand"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></div>
+        <a href="/dashboard" className="side-brand" aria-label="Campaign Manager home" title="Home"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></a>
         <div className="workspace-label">WORKSPACE</div>
         <Link className="nav-link" href="/dashboard"><Users size={17} /> Discover contacts</Link>
         <Link className={"nav-link " + (!isCalling ? "active" : "")} href="/campaigns"><Mail size={17} /> Email campaigns</Link>
