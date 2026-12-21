@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { collectDescendantRoleIds } from "../campaign-access";
+import { collectDescendantRoleIds, isCampaignManagerAdminProfile } from "../campaign-access";
 
 describe("Salesforce campaign role visibility", () => {
+  it("recognizes trusted Salesforce system administrator profile names only", () => {
+    expect(isCampaignManagerAdminProfile("System Administrator")).toBe(true);
+    expect(isCampaignManagerAdminProfile("Super Admin")).toBe(true);
+    expect(isCampaignManagerAdminProfile("Super Administrator")).toBe(true);
+    expect(isCampaignManagerAdminProfile("Standard User")).toBe(false);
+    expect(isCampaignManagerAdminProfile("Marketing User")).toBe(false);
+    expect(isCampaignManagerAdminProfile(null)).toBe(false);
+  });
+
   it("returns descendant roles but excludes same-role peers and unrelated branches", () => {
     const roles = [
       { id: "executive", parentRoleId: null },
