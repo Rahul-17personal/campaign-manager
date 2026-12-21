@@ -66,6 +66,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if ((campaign.channel ?? "EMAIL") !== "EMAIL") {
       return NextResponse.json({ error: "Email sending is disabled for Calling campaigns." }, { status: 409 });
     }
+    if (campaign.emailCadence?.status === "RUNNING") {
+      return NextResponse.json({ error: "An automatic cadence run is in progress. Wait for it to finish before starting a manual send." }, { status: 409 });
+    }
     if (!campaign.contacts.length || campaign.contacts.length > MAX_CAMPAIGN_CONTACTS) {
       return NextResponse.json({ error: "A personalized email batch must contain between 1 and " + MAX_CAMPAIGN_CONTACTS + " Contacts." }, { status: 400 });
     }
