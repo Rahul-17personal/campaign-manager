@@ -3191,3 +3191,57 @@ html,body{background:#f7f9fd;color:#14213d}
   .reports-kpi-grid{grid-template-columns:1fr}
   .reports-kpi-card{min-height:85px}
 }
+
+
+/* Campaign lifecycle controls in the report register. */
+.reports-status-select{
+  min-width:112px;
+  max-width:150px;
+  height:34px;
+  padding:0 25px 0 10px;
+  border:1px solid #dce5f1;
+  border-radius:8px;
+  background:#fbfcff;
+  color:#354762;
+  font-size:10px;
+  font-weight:750;
+}
+.reports-status-select:focus{
+  outline:0;
+  border-color:#82a1ef;
+  box-shadow:0 0 0 3px rgba(49,94,234,.1);
+}
+.reports-status-select:disabled{opacity:.55;cursor:wait}
+.reports-end-date,
+.reports-action-progress{
+  display:block;
+  margin-top:5px;
+  color:#8290a4;
+  font-size:8px;
+  white-space:nowrap;
+}
+.reports-delete-button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:31px;
+  padding:0 9px;
+  border:1px solid #f0d9dc;
+  border-radius:8px;
+  background:#fffafb;
+  color:#a83e4b;
+  font-size:9px;
+  font-weight:750;
+  white-space:nowrap;
+  transition:background .15s ease,border-color .15s ease;
+}
+.reports-delete-button:hover:not(:disabled){
+  border-color:#e9bcc2;
+  background:#fff1f2;
+}
+.reports-delete-button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:760px){
+  .reports-status-select{min-width:100px}
+  .reports-delete-button{min-height:34px}
+}
