@@ -5,6 +5,38 @@ import { log } from "@/lib/logger";
 
 export const CAMPAIGN_MANAGER_ADMIN_PERMISSION_SET = "Campaign_Manager_Admin";
 
+const ADMIN_PROFILE_NAMES = new Set([
+  "system administrator",
+  "super admin",
+  "super administrator",
+]);
+
+export function isCampaignManagerAdminProfile(profileName: string | null | undefined): boolean {
+  return ADMIN_PROFILE_NAMES.has((profileName ?? "").trim().replace(/\\s+/g, " ").toLowerCase());
+}
+
+async function hasSalesforceAdminProfile(client: SalesforceClient, userId: string): Promise<boolean> {
+  try {
+    const users = await client.queryAllPages<SfRecord>(
+      "SELECT Id, Profile.Name FROM User WHERE Id = " + soqlLiteral(userId) + " LIMIT 1",
+      1,
+    );
+    const profile = users[0]?.Profile;
+    const profileName = profile && typeof profile === "object"
+      ? stringField(profile as SfRecord, "Name")
+      : null;
+    return isCampaignManagerAdminProfile(profileName);
+  } catch (error) {
+    // Profile lookup failure does not grant admin; the dedicated Permission Set
+    // check still runs after this helper returns false.
+    log("warn", "Salesforce administrator profile could not be verified", {
+      salesforceUserId: userId,
+      error: error instanceof Error ? error.message : "Salesforce Profile lookup failed.",
+    });
+    return false;
+  }
+}
+
 export type SalesforceRoleNode = { id: string; parentRoleId: string | null };
 
 /** Returns descendant roles only; same-role peers are deliberately excluded. */
@@ -122,7 +154,8 @@ async function hasAdminPermission(client: SalesforceClient, userId: string): Pro
 async function resolveFromSalesforce(user: SalesforceAppUser): Promise<CampaignAccessContext> {
   const client = await SalesforceClient.forUser(user.id);
 
-  if (await hasAdminPermission(client, user.salesforceUserId)) {
+  if (await hasSalesforceAdminProfile(client, user.salesforceUserId)
+    || await hasAdminPermission(client, user.salesforceUserId)) {
     if (!user.salesforceOrgId) return ownOnly(user, "Salesforce organisation ID is unavailable; organisation-wide access is disabled.");
     const owners = [user.salesforceUserId];
     return {
