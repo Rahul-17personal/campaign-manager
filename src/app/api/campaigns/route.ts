@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiUser, apiCampaignUser } from "@/lib/auth/api-user";
 import { campaignFilterSchema } from "@/lib/campaigns/filter-schema";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
 import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-selection";
@@ -26,8 +26,8 @@ const createSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const auth = await apiUser(request, "campaigns-list");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaigns-list");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   // Start the local cadence worker from this Node.js-only API route.
   // Keeping the Node-only dependencies out of the global instrumentation entry
@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     if (requestedChannel && requestedChannel !== "EMAIL" && requestedChannel !== "CALL") {
       return NextResponse.json({ error: "Channel must be EMAIL or CALL." }, { status: 400 });
     }
-    const storedCampaigns = await listLocalCampaigns(auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const storedCampaigns = await listLocalCampaigns(auth.user.salesforceOrgId, auth.access.visibility);
     const campaigns = requestedChannel
       ? storedCampaigns.filter((campaign) => (campaign.channel ?? "EMAIL") === requestedChannel)
       : storedCampaigns;
