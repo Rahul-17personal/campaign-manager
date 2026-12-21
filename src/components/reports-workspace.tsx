@@ -83,7 +83,10 @@ type ReportsData = {
     salesforceOnlyCampaignCount: number;
     emailCampaignCount: number;
     callingCampaignCount: number;
+    otherCampaignCount: number;
     totalContacts: number;
+    salesforceResponses: number;
+    salesforceSent: number;
     salesforceSyncedCampaigns: number;
     salesforcePendingCampaigns: number;
     salesforcePartialCampaigns: number;
@@ -369,7 +372,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
-                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th></tr></thead>
+                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE STATUS</th><th>CADENCE</th><th>CREATED</th></tr></thead>
                     <tbody>
                       {visibleCampaigns.map((campaign) => (
                         <tr key={campaign.id}>
@@ -385,7 +388,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                             : campaign.channel === "EMAIL"
                               ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
                               : <><strong>{number(campaign.calling.completed)} completed</strong><small>{number(campaign.calling.failed)} failed · {number(campaign.calling.queued)} queued</small></>}</td>
-                          <td>{campaign.source === "SALESFORCE" ? <span className="reports-status completed">{campaign.salesforceMetrics.isActive === false ? "Inactive" : "In Salesforce"}</span> : <span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span>}</td>
+                          <td>{campaign.source === "SALESFORCE" ? <span className="reports-status completed">{campaign.salesforceMetrics.status ?? (campaign.salesforceMetrics.isActive === false ? "Inactive" : "Active")}</span> : <span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span>}</td>
                           <td>{campaign.cadence ? <span className={"reports-status " + campaign.cadence.status.toLowerCase()}>{statusText(campaign.cadence.status)}</span> : <span className="reports-muted">—</span>}</td>
                           <td>{new Date(campaign.createdAt).toLocaleDateString()}</td>
                         </tr>
