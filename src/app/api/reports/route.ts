@@ -190,18 +190,18 @@ async function loadSalesforceCampaigns(
   });
 }
 
-function salesforceMetrics(snapshot: SalesforceCampaignSnapshot | undefined) {
+function salesforceMetrics(snapshot: SalesforceCampaignSnapshot | undefined, localFields?: Record<string, unknown>) {
   return {
     members: snapshot ? snapshot.numberOfContacts + snapshot.numberOfLeads : 0,
     contacts: snapshot?.numberOfContacts ?? 0,
     leads: snapshot?.numberOfLeads ?? 0,
     responses: snapshot?.numberOfResponses ?? 0,
     numberSent: snapshot?.numberSent ?? 0,
-    status: snapshot?.status ?? null,
+    status: snapshot?.status ?? textField(localFields?.Status),
     type: snapshot?.type ?? null,
     isActive: snapshot?.isActive ?? null,
     startDate: snapshot?.startDate ?? null,
-    endDate: snapshot?.endDate ?? null,
+    endDate: snapshot?.endDate ?? textField(localFields?.EndDate),
   };
 }
 
@@ -233,6 +233,43 @@ export async function GET(request: NextRequest) {
   try {
     const stored = await listLocalCampaigns(auth.user.salesforceOrgId, auth.access.visibility);
     const salesforce = await SalesforceClient.forUser(auth.user.id);
+
+    let campaignActions = {
+      canUpdateStatus: false,
+      canSetEndDate: false,
+      statusOptions: [] as string[],
+      canDeleteFromSalesforce: false,
+      warning: null as string | null,
+    };
+    try {
+      const description = await salesforce.describeObject("Campaign");
+      const fields = new Map(description.fields.map((field) => [field.name, field]));
+      const statusField = fields.get("Status");
+      const endDateField = fields.get("EndDate");
+      const requestedValues = ["Planned", "Pending", "Completed"];
+      const activeValues = (statusField?.picklistValues ?? [])
+        .filter((option) => option.active)
+        .map((option) => option.value);
+      campaignActions = {
+        canUpdateStatus: Boolean(description.updateable && statusField?.updateable),
+        canSetEndDate: Boolean(description.updateable && endDateField?.updateable),
+        statusOptions: requestedValues.flatMap((requested) => {
+          const actual = activeValues.find((value) => value.toLowerCase() === requested.toLowerCase());
+          return actual ? [actual] : [];
+        }),
+        canDeleteFromSalesforce: Boolean(description.deletable),
+        warning: requestedValues.some((requested) => !activeValues.some((value) => value.toLowerCase() === requested.toLowerCase()))
+          ? "One or more requested statuses are not active Salesforce Campaign Status picklist values. Configure Planned, Pending and Completed in Salesforce Setup to enable all transitions."
+          : null,
+      };
+    } catch (error) {
+      campaignActions.warning = error instanceof Error
+        ? error.message
+        : "Salesforce Campaign edit/delete permissions could not be inspected.";
+      log("warn", "Salesforce Campaign action permissions could not be resolved", {
+        error: campaignActions.warning,
+      });
+    }
 
     let users = new Map<string, SalesforceOwner>();
     let userMetadataWarning: string | null = null;
@@ -330,7 +367,7 @@ export async function GET(request: NextRequest) {
       const isEmail = (campaign.channel ?? "EMAIL") === "EMAIL";
       const contacts = campaign.contacts;
       const cadence = campaign.emailCadence ?? null;
-      const metrics = salesforceMetrics(snapshot);
+      const metrics = salesforceMetrics(snapshot, campaign.salesforceFields);
       const team = creator?.roleName ?? campaign.team ?? "Unassigned";
       return {
         id: campaign.id,
@@ -471,6 +508,14 @@ export async function GET(request: NextRequest) {
       range,
       appliedFilters: { team: requestedTeam, owner: requestedOwner },
       filters: { teams, owners },
+      actions: {
+        canUpdateStatus: campaignActions.canUpdateStatus,
+        canSetEndDate: campaignActions.canSetEndDate,
+        statusOptions: campaignActions.statusOptions,
+        canDeleteFromSalesforce: campaignActions.canDeleteFromSalesforce,
+        isCampaignManagerAdmin: scope.level === "ADMIN",
+        warning: campaignActions.warning,
+      },
       scope: {
         level: scope.level,
         label: scopeLabel,
