@@ -167,7 +167,8 @@ export function SavedCampaignsWorkspace({
         <div className="workspace-label">WORKSPACE</div>
         <Link className="nav-link" href="/dashboard"><Users size={17} /> Discover contacts</Link>
         <Link className={"nav-link " + (!isCalling ? "active" : "")} href="/campaigns"><Mail size={17} /> Email campaigns</Link>
-        <Link className={"nav-link " + (isCalling ? "active" : "")} href="/calling-campaigns"><Phone size={17} /> Calling campaigns</Link>\n        <Link className="nav-link" href="/reports"><BarChart3 size={17} /> Reports</Link>
+        <Link className={"nav-link " + (isCalling ? "active" : "")} href="/calling-campaigns"><Phone size={17} /> Calling campaigns</Link>
+        <Link className="nav-link" href="/reports"><BarChart3 size={17} /> Reports</Link>
         <div className="sidebar-bottom">
           <div className="help-link">Phase 02 · Campaign management</div>
           <div className="user-chip"><div className="avatar">{username.slice(0, 1).toUpperCase()}</div><div className="user-meta"><strong>{username}</strong><small>Salesforce connected</small></div></div>
