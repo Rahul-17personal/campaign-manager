@@ -46,6 +46,13 @@ async function markCadenceFailed(campaign: LocalCampaign, error: string) {
   const now = new Date().toISOString();
   await updateCampaign(campaign, (current) => ({
     ...current,
+    contacts: current.contacts.map((contact) => contact.emailSendStatus === "SENDING"
+      ? {
+          ...contact,
+          emailSendStatus: "UNKNOWN",
+          emailSendError: "The cadence stopped while this email was being processed. Check Outlook Sent Items before resuming.",
+        }
+      : contact),
     emailCadence: current.emailCadence ? {
       ...current.emailCadence,
       status: "FAILED",
