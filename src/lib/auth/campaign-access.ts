@@ -5,6 +5,33 @@ import { log } from "@/lib/logger";
 
 export const CAMPAIGN_MANAGER_ADMIN_PERMISSION_SET = "Campaign_Manager_Admin";
 
+export type SalesforceRoleNode = { id: string; parentRoleId: string | null };
+
+/** Returns descendant roles only; same-role peers are deliberately excluded. */
+export function collectDescendantRoleIds(roles: SalesforceRoleNode[], rootRoleId: string): string[] {
+  const children = new Map<string, string[]>();
+  for (const role of roles) {
+    if (!role.parentRoleId) continue;
+    const siblings = children.get(role.parentRoleId) ?? [];
+    siblings.push(role.id);
+    children.set(role.parentRoleId, siblings);
+  }
+
+  const descendants: string[] = [];
+  const visited = new Set<string>([rootRoleId]);
+  const queue = [rootRoleId];
+  while (queue.length) {
+    const parentId = queue.shift() as string;
+    for (const childId of children.get(parentId) ?? []) {
+      if (visited.has(childId)) continue;
+      visited.add(childId);
+      descendants.push(childId);
+      queue.push(childId);
+    }
+  }
+  return descendants;
+}
+
 export type CampaignVisibilityScope = {
   ownerSalesforceUserIds: string[];
   allOrg?: boolean;
@@ -106,28 +133,11 @@ async function resolveFromSalesforce(user: SalesforceAppUser): Promise<CampaignA
       10_000,
     );
     if (roles.length >= 10_000) throw new Error("Salesforce role hierarchy exceeds the supported read limit; access restricted to the current user.");
-    const children = new Map<string, string[]>();
-    for (const role of roles) {
+    const roleNodes: SalesforceRoleNode[] = roles.flatMap((role) => {
       const id = stringField(role, "Id");
-      const parentId = stringField(role, "ParentRoleId");
-      if (!id || !parentId) continue;
-      const siblings = children.get(parentId) ?? [];
-      siblings.push(id);
-      children.set(parentId, siblings);
-    }
-
-    const descendants: string[] = [];
-    const visited = new Set<string>([roleId]);
-    const queue = [roleId];
-    while (queue.length) {
-      const parentId = queue.shift() as string;
-      for (const childId of children.get(parentId) ?? []) {
-        if (visited.has(childId)) continue;
-        visited.add(childId);
-        descendants.push(childId);
-        queue.push(childId);
-      }
-    }
+      return id ? [{ id, parentRoleId: stringField(role, "ParentRoleId") }] : [];
+    });
+    const descendants = collectDescendantRoleIds(roleNodes, roleId);
 
     const owners = new Set<string>([user.salesforceUserId]);
     // Same-role peers are intentionally excluded. Visibility is the signed-in user
