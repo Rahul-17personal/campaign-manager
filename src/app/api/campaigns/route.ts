@@ -7,7 +7,8 @@ import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-s
 import { validateCallCampaignSelection } from "@/lib/campaigns/validate-call-selection";
 import { buildSalesforceCampaignFields, campaignDetailsSchema } from "@/lib/campaigns/campaign-fields";
 import { createLocalCampaign, listLocalCampaigns } from "@/lib/campaigns/storage";
-import { SalesforceClient } from "@/lib/salesforce/client";
+import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
+import { soqlIn } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -44,8 +45,44 @@ export async function GET(request: NextRequest) {
     const campaigns = requestedChannel
       ? storedCampaigns.filter((campaign) => (campaign.channel ?? "EMAIL") === requestedChannel)
       : storedCampaigns;
+
+    const ownerIds = [...new Set(campaigns.map((campaign) => campaign.ownerSalesforceUserId))];
+    const owners = new Map<string, { name: string; roleName: string | null }>();
+    if (auth.user.salesforceUsername) {
+      owners.set(auth.user.salesforceUserId, { name: auth.user.salesforceUsername, roleName: auth.access.roleName });
+    }
+    if (ownerIds.length) {
+      try {
+        const salesforce = await SalesforceClient.forUser(auth.user.id);
+        const records = await salesforce.queryAllPages<SfRecord>(
+          "SELECT Id, Name, UserRole.Name FROM User WHERE Id IN " + soqlIn(ownerIds),
+          ownerIds.length,
+        );
+        for (const record of records) {
+          const id = typeof record.Id === "string" ? record.Id : null;
+          const name = typeof record.Name === "string" ? record.Name : null;
+          const relatedRole = record.UserRole && typeof record.UserRole === "object" ? record.UserRole as SfRecord : null;
+          const roleName = relatedRole && typeof relatedRole.Name === "string" ? relatedRole.Name : null;
+          if (id && name) owners.set(id, { name, roleName });
+        }
+      } catch (error) {
+        log("warn", "Campaign owner names could not be resolved for campaign library", {
+          error: error instanceof Error ? error.message : "Salesforce User lookup failed.",
+        });
+      }
+    }
+
     return NextResponse.json({
+      access: {
+        level: auth.access.level,
+        label: auth.access.label,
+        roleName: auth.access.roleName,
+        warning: auth.access.warning ?? null,
+      },
       campaigns: campaigns.map((campaign) => ({
+        createdBy: owners.get(campaign.ownerSalesforceUserId)?.name
+          ?? (campaign.ownerSalesforceUserId === auth.user.salesforceUserId ? auth.user.salesforceUsername ?? "Current user" : "Salesforce user"),
+        ownerRoleName: owners.get(campaign.ownerSalesforceUserId)?.roleName ?? campaign.team ?? "Unassigned",
         id: campaign.id,
         name: campaign.name,
         channel: campaign.channel ?? "EMAIL",
