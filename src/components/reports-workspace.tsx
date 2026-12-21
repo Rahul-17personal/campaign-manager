@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle, BarChart3, Download, Printer,
+  AlertTriangle, BarChart3, Download, Printer, Trash2,
   FileSpreadsheet, Mail, Phone, RefreshCw, Search, ShieldCheck, Target, Users, XCircle,
 } from "lucide-react";
 
 type RangeKey = "7d" | "30d" | "90d" | "all";
+type CampaignStatus = "Planned" | "Pending" | "Completed";
 type ReportCampaign = {
   id: string;
   name: string;
@@ -57,6 +58,14 @@ type ReportCampaign = {
 type ReportsData = {
   generatedAt: string;
   range: RangeKey;
+  actions: {
+    canUpdateStatus: boolean;
+    canSetEndDate: boolean;
+    statusOptions: string[];
+    canDeleteFromSalesforce: boolean;
+    isCampaignManagerAdmin: boolean;
+    warning: string | null;
+  };
   sources: {
     campaignManagerCampaignCount: number;
     salesforceOnlyCampaignCount: number;
@@ -112,13 +121,14 @@ const statusText = (value: string) => value.toLowerCase().replaceAll("_", " ").r
 const csvCell = (value: unknown) => '"' + String(value ?? "").replaceAll('"', '""') + '"';
 
 export function ReportsWorkspace({ username }: { username: string }) {
-  const [range, setRange] = useState<RangeKey>("30d");
+  const [range, setRange] = useState<RangeKey>("all");
   const [team, setTeam] = useState("");
   const [owner, setOwner] = useState("");
   const [data, setData] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [busyCampaignId, setBusyCampaignId] = useState<string | null>(null);
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -180,6 +190,57 @@ export function ReportsWorkspace({ username }: { username: string }) {
     URL.revokeObjectURL(url);
   }
 
+  function localCalendarDate() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return year + "-" + month + "-" + day;
+  }
+
+  async function changeCampaignStatus(campaign: ReportCampaign, status: CampaignStatus) {
+    setBusyCampaignId(campaign.id);
+    setError("");
+    try {
+      const response = await fetch("/api/campaigns/" + encodeURIComponent(campaign.id) + "/lifecycle", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          ...(status === "Completed" ? { completedOn: localCalendarDate() } : {}),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Campaign status could not be updated.");
+      await loadReport();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Campaign status could not be updated.");
+    } finally {
+      setBusyCampaignId(null);
+    }
+  }
+
+  async function deleteCampaign(campaign: ReportCampaign) {
+    const remoteDelete = campaign.source === "SALESFORCE" || Boolean(campaign.salesforceCampaignId);
+    const confirmation = remoteDelete
+      ? "Delete \"" + campaign.name + "\" from Salesforce and Campaign Manager? Salesforce may also remove related campaign activities, tasks and attachments. This cannot be undone from Campaign Manager."
+      : "Delete the unsynced campaign \"" + campaign.name + "\" from Campaign Manager? There is no linked Salesforce Campaign record.";
+    if (!window.confirm(confirmation)) return;
+
+    setBusyCampaignId(campaign.id);
+    setError("");
+    try {
+      const response = await fetch("/api/campaigns/" + encodeURIComponent(campaign.id), { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Campaign could not be deleted.");
+      await loadReport();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Campaign could not be deleted.");
+    } finally {
+      setBusyCampaignId(null);
+    }
+  }
+
   const summary = data?.summary;
   const emailTotal = data ? data.email.accepted + data.email.failed + data.email.skipped + data.email.uncertain + data.email.sending + data.email.notSent : 0;
   const callTotal = data ? data.calling.completed + data.calling.failed + data.calling.skipped + data.calling.queued + data.calling.inProgress + data.calling.notStarted : 0;
@@ -227,10 +288,10 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </>
               )}
               <select aria-label="Report date range" value={range} onChange={(event) => setRange(event.target.value as RangeKey)}>
+                <option value="all">All time</option>
                 <option value="7d">Last 7 days</option>
                 <option value="30d">Last 30 days</option>
                 <option value="90d">Last 90 days</option>
-                <option value="all">All time</option>
               </select>
               <button className="secondary-button" type="button" onClick={() => void loadReport()} disabled={loading}>
                 <RefreshCw size={14} className={loading ? "spin" : ""} /> Refresh
@@ -252,6 +313,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
           {data?.scope.warning && <div className="alert warning"><ShieldCheck size={16} />{data.scope.warning}</div>}
           {data?.sources.warning && <div className="alert warning"><AlertTriangle size={16} />Salesforce Campaign records could not be loaded: {data.sources.warning}. Check Campaign object Read access and, for organisation-wide administrator reporting, View All Records.</div>}
           {data?.sources.userMetadataWarning && <div className="alert warning"><AlertTriangle size={16} />Some Salesforce team and owner metadata could not be loaded: {data.sources.userMetadataWarning}. Check User visibility and View All Users.</div>}
+          {data?.actions.warning && <div className="alert warning"><AlertTriangle size={16} />{data.actions.warning}</div>}
           {error && <div className="alert error"><XCircle size={16} />{error}</div>}
 
           {loading && !data ? (
@@ -372,7 +434,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
-                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE STATUS</th><th>CADENCE</th><th>CREATED</th></tr></thead>
+                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>CAMPAIGN STATUS</th><th>CADENCE</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
                     <tbody>
                       {visibleCampaigns.map((campaign) => (
                         <tr key={campaign.id}>
@@ -388,12 +450,53 @@ export function ReportsWorkspace({ username }: { username: string }) {
                             : campaign.channel === "EMAIL"
                               ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
                               : <><strong>{number(campaign.calling.completed)} completed</strong><small>{number(campaign.calling.failed)} failed · {number(campaign.calling.queued)} queued</small></>}</td>
-                          <td>{campaign.source === "SALESFORCE" ? <span className="reports-status completed">{campaign.salesforceMetrics.status ?? (campaign.salesforceMetrics.isActive === false ? "Inactive" : "Active")}</span> : <span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span>}</td>
+                          <td>
+                            {data.actions.canUpdateStatus ? (
+                              <select
+                                className="reports-status-select"
+                                aria-label={"Change status for " + campaign.name}
+                                value={campaign.salesforceMetrics.status ?? ""}
+                                disabled={busyCampaignId === campaign.id}
+                                onChange={(event) => {
+                                  const next = event.target.value;
+                                  if (next === "Planned" || next === "Pending" || next === "Completed") {
+                                    void changeCampaignStatus(campaign, next);
+                                  }
+                                }}
+                                title={campaign.salesforceMetrics.endDate ? "End date: " + campaign.salesforceMetrics.endDate : "Select a Salesforce campaign status"}
+                              >
+                                {!campaign.salesforceMetrics.status && <option value="">Select status</option>}
+                                {campaign.salesforceMetrics.status && !data.actions.statusOptions.includes(campaign.salesforceMetrics.status) && (
+                                  <option value={campaign.salesforceMetrics.status}>{campaign.salesforceMetrics.status}</option>
+                                )}
+                                {data.actions.statusOptions.map((status) => (
+                                  <option key={status} value={status} disabled={status === "Completed" && !data.actions.canSetEndDate}>{status}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="reports-status">{campaign.salesforceMetrics.status ?? campaign.salesforceSyncStatus}</span>
+                            )}
+                            {campaign.salesforceMetrics.endDate && <small className="reports-end-date">End date · {campaign.salesforceMetrics.endDate}</small>}
+                            {busyCampaignId === campaign.id && <small className="reports-action-progress">Saving…</small>}
+                          </td>
                           <td>{campaign.cadence ? <span className={"reports-status " + campaign.cadence.status.toLowerCase()}>{statusText(campaign.cadence.status)}</span> : <span className="reports-muted">—</span>}</td>
                           <td>{new Date(campaign.createdAt).toLocaleDateString()}</td>
+                          <td>
+                            {data.actions.isCampaignManagerAdmin ? (
+                              <button
+                                type="button"
+                                className="reports-delete-button"
+                                disabled={busyCampaignId === campaign.id || (remoteDelete && !data.actions.canDeleteFromSalesforce)}
+                                title={remoteDelete && !data.actions.canDeleteFromSalesforce ? "Salesforce Campaign Delete permission and Marketing User access are required." : "Delete campaign"}
+                                onClick={() => void deleteCampaign(campaign)}
+                              >
+                                <Trash2 size={13} /> Delete
+                              </button>
+                            ) : <span className="reports-muted">—</span>}
+                          </td>
                         </tr>
                       ))}
-                      {!visibleCampaigns.length && <tr><td colSpan={9} className="reports-no-results">No campaigns match this search.</td></tr>}
+                      {!visibleCampaigns.length && <tr><td colSpan={10} className="reports-no-results">No campaigns match this search.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -405,7 +508,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                   <li>Period filtering is based on campaign creation date, not email send date or call date.</li>
                   <li>Campaign recipient totals count memberships. A Contact in two campaigns is counted twice.</li>
                   <li>“Accepted by Outlook” confirms the connector action was accepted; it does not prove inbox delivery.</li>
-                  <li>The campaign register combines Campaign Manager batches with Salesforce Campaign records. Linked records are de-duplicated by Salesforce Campaign ID.</li><li>Salesforce-native campaign members, sent and response totals come from Salesforce Campaign summary fields; email acceptance and calling outcomes are only tracked for actions executed through Campaign Manager.</li>
+                  <li>Campaign status changes update Salesforce. Selecting Completed records the local completion date as Salesforce Campaign End Date.</li><li>Only Campaign Manager administrators can delete campaigns; synced records are deleted in Salesforce and the local campaign register.</li><li>The campaign register combines Campaign Manager batches with Salesforce Campaign records. Linked records are de-duplicated by Salesforce Campaign ID.</li><li>Salesforce-native campaign members, sent and response totals come from Salesforce Campaign summary fields; email acceptance and calling outcomes are only tracked for actions executed through Campaign Manager.</li>
                 </ul>
               </section>
             </>
