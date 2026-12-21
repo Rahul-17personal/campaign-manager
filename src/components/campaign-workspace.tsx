@@ -904,7 +904,7 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
 
   return <main className="app-shell">
     <aside className="sidebar">
-      <div className="side-brand"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></div>
+      <a href="/dashboard" className="side-brand" aria-label="Campaign Manager home" title="Home"><span className="brand-mark small">CM</span><span>campaign<span className="brand-light">manager</span></span></a>
       <div className="workspace-label">WORKSPACE</div>
       <a className="nav-link active"><Search size={17} /> Discover contacts</a>
       <a className="nav-link" href="/campaigns"><Mail size={17} /> Email campaigns</a>
