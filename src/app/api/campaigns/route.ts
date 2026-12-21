@@ -29,6 +29,12 @@ export async function GET(request: NextRequest) {
   const auth = await apiUser(request, "campaigns-list");
   if (auth.response || !auth.user) return auth.response;
 
+  // Start the local cadence worker from this Node.js-only API route.
+  // Keeping the Node-only dependencies out of the global instrumentation entry
+  // avoids bundling node:crypto / fs into Edge or browser compilation.
+  const { startCampaignCadenceRunner } = await import("@/lib/campaigns/cadence-runner");
+  startCampaignCadenceRunner();
+
   try {
     const requestedChannel = request.nextUrl.searchParams.get("channel");
     if (requestedChannel && requestedChannel !== "EMAIL" && requestedChannel !== "CALL") {
