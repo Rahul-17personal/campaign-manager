@@ -26,6 +26,7 @@ Required system permissions:
 - **View Roles and Role Hierarchy** — required when reading the `UserRole` hierarchy.
 - **View All Users** — required for the complete organisation-wide team list and campaign-owner role labels.
 - **Campaign object: Read + View All Records** — required for organisation-wide Salesforce Campaign reporting. View All Records on Campaign overrides Campaign record sharing only; it does not grant access to unrelated objects.
+- Ensure the Salesforce user is enabled as a **Marketing User** where your Salesforce org requires it for Campaign object access.
 
 Do not grant Modify All Data or View All Data merely for Campaign Manager. The application uses its own campaign-owner scope and the signed-in user's Salesforce OAuth session.
 
