@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bold, CheckCircle2, Eye, Image as ImageIcon, Italic, Link2, List, ListOrdered,
-  CalendarClock, Mail, Paperclip, RefreshCw, Repeat2, Send, Sparkles, Underline as UnderlineIcon, UserRound, X,
+  CalendarClock, Clock3, Mail, Paperclip, RefreshCw, Repeat2, Send, Sparkles, Underline as UnderlineIcon, UserRound, X,
 } from "lucide-react";
 import { personalizeEmailText, sanitizeEmailHtml } from "@/lib/email/content";
 
