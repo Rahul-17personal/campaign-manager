@@ -13,6 +13,8 @@ type ReportCampaign = {
   name: string;
   channel: "EMAIL" | "CALL";
   team: string;
+  createdBy: string;
+  createdByUsername: string | null;
   campaignType: string | null;
   createdAt: string;
   updatedAt: string;
@@ -96,7 +98,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
     const term = query.trim().toLowerCase();
     if (!data || !term) return data?.campaigns ?? [];
     return data.campaigns.filter((campaign) =>
-      [campaign.name, campaign.team, campaign.channel, campaign.campaignType ?? ""]
+      [campaign.name, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "", campaign.channel, campaign.campaignType ?? ""]
         .some((value) => value.toLowerCase().includes(term)),
     );
   }, [data, query]);
@@ -104,13 +106,13 @@ export function ReportsWorkspace({ username }: { username: string }) {
   function exportCsv() {
     if (!data) return;
     const headers = [
-      "Campaign", "Channel", "Team", "Created at", "Recipients",
+      "Campaign", "Channel", "Team", "Created by", "Creator username", "Created at", "Recipients",
       "Email accepted (current status)", "Email failed", "Email skipped", "Email uncertain",
       "Calls completed", "Calls failed", "Salesforce sync status",
       "Cadence status", "Cadence run count", "Cadence max runs", "Next cadence run",
     ];
     const rows = visibleCampaigns.map((campaign) => [
-      campaign.name, campaign.channel, campaign.team, campaign.createdAt, campaign.contactCount,
+      campaign.name, campaign.channel, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount,
       campaign.email.accepted, campaign.email.failed, campaign.email.skipped, campaign.email.uncertain,
       campaign.calling.completed, campaign.calling.failed, campaign.salesforceSyncStatus,
       campaign.cadence?.status ?? "", campaign.cadence?.runCount ?? "", campaign.cadence?.maxRuns ?? "",
@@ -303,12 +305,13 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
-                    <thead><tr><th>CAMPAIGN</th><th>TEAM</th><th>RECIPIENTS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th></tr></thead>
+                    <thead><tr><th>CAMPAIGN</th><th>TEAM</th><th>CREATED BY</th><th>RECIPIENTS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th></tr></thead>
                     <tbody>
                       {visibleCampaigns.map((campaign) => (
                         <tr key={campaign.id}>
                           <td><Link href={"/campaigns/" + encodeURIComponent(campaign.id)} className="reports-campaign-link"><strong>{campaign.name}</strong><small>{campaign.channel === "EMAIL" ? "Email campaign" : "Calling campaign"}</small></Link></td>
                           <td>{campaign.team}</td>
+                          <td><strong>{campaign.createdBy}</strong>{campaign.createdByUsername && campaign.createdByUsername !== campaign.createdBy && <small>{campaign.createdByUsername}</small>}</td>
                           <td><strong>{number(campaign.contactCount)}</strong></td>
                           <td>{campaign.channel === "EMAIL"
                             ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
@@ -318,7 +321,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                           <td>{new Date(campaign.createdAt).toLocaleDateString()}</td>
                         </tr>
                       ))}
-                      {!visibleCampaigns.length && <tr><td colSpan={7} className="reports-no-results">No campaigns match this search.</td></tr>}
+                      {!visibleCampaigns.length && <tr><td colSpan={8} className="reports-no-results">No campaigns match this search.</td></tr>}
                     </tbody>
                   </table>
                 </div>
