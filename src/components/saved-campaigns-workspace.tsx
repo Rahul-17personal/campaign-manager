@@ -2,11 +2,27 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Building2, CheckCircle2, Clock3, Mail, Phone, RefreshCw, Send, Users, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, CalendarClock, CheckCircle2, Clock3, Mail, Pause, Phone, Play, RefreshCw, Send, Users, XCircle } from "lucide-react";
 import { EmailComposerDialog } from "@/components/email-composer-dialog";
 import { CallingQueueDialog } from "@/components/calling-queue-dialog";
 
 type CampaignChannel = "EMAIL" | "CALL";
+type CadenceSummary = {
+  status: "ACTIVE" | "PAUSED" | "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
+  frequency: "DAILY" | "WEEKLY";
+  interval: number;
+  daysOfWeek: number[];
+  sendTime: string;
+  timeZone: string;
+  runCount: number;
+  maxRuns: number;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastRunStatus: "COMPLETED" | "PARTIAL" | "FAILED" | null;
+  lastRunSummary: { attemptedCount: number; acceptedCount: number; failedCount: number; skippedCount: number; unknownCount: number } | null;
+  lastRunError: string | null;
+};
+
 type SavedCampaign = {
   id: string;
   name: string;
@@ -29,6 +45,7 @@ type SavedCampaign = {
   createdAt: string;
   updatedAt: string;
   salesforceSyncedAt: string | null;
+  emailCadence: CadenceSummary | null;
 };
 
 function statusLabel(status: SavedCampaign["salesforceSyncStatus"]) {
@@ -53,6 +70,7 @@ export function SavedCampaignsWorkspace({
   const [notice, setNotice] = useState("");
   const [composerCampaignId, setComposerCampaignId] = useState<string | null>(null);
   const [callQueueCampaignId, setCallQueueCampaignId] = useState<string | null>(null);
+  const [cadenceActionId, setCadenceActionId] = useState<string | null>(null);
 
   const isCalling = channel === "CALL";
   const pageTitle = isCalling ? "Saved calling campaigns" : "Saved email campaigns";
@@ -104,6 +122,41 @@ export function SavedCampaignsWorkspace({
       await loadCampaigns();
     } finally {
       setSyncingId(null);
+    }
+  }
+
+  async function updateCadence(campaign: SavedCampaign, action: "pause" | "resume" | "cancel") {
+    setCadenceActionId(campaign.id);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/campaigns/" + encodeURIComponent(campaign.id) + "/cadence", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action }),
+        cache: "no-store",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Cadence could not be updated.");
+      setNotice(data.message || "Cadence updated.");
+      await loadCampaigns();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Cadence could not be updated.");
+    } finally {
+      setCadenceActionId(null);
+    }
+  }
+
+  function cadenceNextLabel(cadence: CadenceSummary) {
+    if (!cadence.nextRunAt) return "No next send scheduled";
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone: cadence.timeZone,
+      }).format(new Date(cadence.nextRunAt)) + " (" + cadence.timeZone + ")";
+    } catch {
+      return new Date(cadence.nextRunAt).toLocaleString();
     }
   }
 
@@ -181,6 +234,24 @@ export function SavedCampaignsWorkspace({
                           {campaign.salesforceCampaignId && <span>SF Campaign · {campaign.salesforceCampaignId}</span>}
                         </div>
                         {campaign.salesforceSyncError && <p className="saved-campaign-error">{campaign.salesforceSyncError}</p>}
+                        {!isCalling && campaign.emailCadence && (
+                          <div className="saved-campaign-cadence">
+                            <div className="saved-campaign-cadence-info">
+                              <span className={"saved-campaign-cadence-state " + campaign.emailCadence.status.toLowerCase()}><CalendarClock size={12} /> Cadence {campaign.emailCadence.status.toLowerCase()}</span>
+                              <small>{campaign.emailCadence.frequency === "DAILY" ? "Every " + campaign.emailCadence.interval + " day(s)" : "Every " + campaign.emailCadence.interval + " week(s)"} · {campaign.emailCadence.runCount}/{campaign.emailCadence.maxRuns} sends · {campaign.emailCadence.sendTime}</small>
+                              <small>{cadenceNextLabel(campaign.emailCadence)}</small>
+                              {campaign.emailCadence.lastRunSummary && <small>Last run: {campaign.emailCadence.lastRunSummary.acceptedCount} accepted · {campaign.emailCadence.lastRunSummary.failedCount} failed · {campaign.emailCadence.lastRunSummary.skippedCount} skipped</small>}
+                              {campaign.emailCadence.lastRunError && <small className="saved-campaign-cadence-error">{campaign.emailCadence.lastRunError}</small>}
+                            </div>
+                            <div className="saved-campaign-cadence-actions">
+                              {campaign.emailCadence.status === "ACTIVE" && <button className="secondary-button" type="button" onClick={() => void updateCadence(campaign, "pause")} disabled={cadenceActionId !== null}><Pause size={12} /> Pause</button>}
+                              {(campaign.emailCadence.status === "PAUSED" || campaign.emailCadence.status === "FAILED") && <button className="secondary-button" type="button" onClick={() => void updateCadence(campaign, "resume")} disabled={cadenceActionId !== null}><Play size={12} /> Resume</button>}
+                              {campaign.emailCadence.status === "RUNNING" && <small>Run in progress…</small>}
+                              {["ACTIVE", "PAUSED", "FAILED"].includes(campaign.emailCadence.status) && <button className="secondary-button cadence-cancel-button" type="button" onClick={() => void updateCadence(campaign, "cancel")} disabled={cadenceActionId !== null}>Cancel cadence</button>}
+                              {cadenceActionId === campaign.id && <RefreshCw size={13} className="spin" />}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="saved-campaign-actions">
