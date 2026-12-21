@@ -7,6 +7,7 @@ import {
   claimLocalOrumCallEvent,
   completeLocalOrumCallEvent,
   createLocalCampaign,
+  deleteLocalCampaign,
   getLocalCampaign,
   listLocalCampaigns,
   updateLocalCampaign,
@@ -117,6 +118,37 @@ describe("local campaign storage", () => {
       ownerSalesforceUserIds: ["005000000000001"],
       allOrg: true,
     })).toBeNull();
+  });
+
+  it("deletes only campaigns inside the supplied owner scope and writes a deletion audit event", async () => {
+    const own = await createLocalCampaign(campaignInput("005000000000001"));
+    const subordinate = await createLocalCampaign(campaignInput("005000000000002"));
+    const managerScope = { ownerSalesforceUserIds: ["005000000000001", "005000000000002"] };
+
+    const denied = await deleteLocalCampaign(
+      subordinate.id,
+      "00D000000000001",
+      "005000000000003",
+      "005000000000003",
+    );
+    expect(denied).toBeNull();
+
+    const deleted = await deleteLocalCampaign(
+      subordinate.id,
+      "00D000000000001",
+      managerScope,
+      "005000000000001",
+    );
+    expect(deleted?.id).toBe(subordinate.id);
+
+    const visible = await listLocalCampaigns("00D000000000001", managerScope);
+    expect(visible.map((campaign) => campaign.id)).toEqual([own.id]);
+
+    const stored = JSON.parse(await readFile(path.join(directory, "campaigns.json"), "utf8"));
+    const deletionAudit = stored.auditEvents.find((event: { action: string; campaignId: string }) =>
+      event.action === "CAMPAIGN_DELETED" && event.campaignId === subordinate.id,
+    );
+    expect(deletionAudit.metadata.deletedBySalesforceUserId).toBe("005000000000001");
   });
 
   it("allows only one concurrent Salesforce sync claim", async () => {
