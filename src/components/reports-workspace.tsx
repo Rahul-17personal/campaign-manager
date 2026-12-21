@@ -195,7 +195,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                   </select>
                   <select aria-label="Filter reports by campaign owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
                     <option value="">All campaign owners</option>
-                    {data?.filters.owners.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.team}</option>)}
+                    {data?.filters.owners.filter((item) => !team || item.team === team).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.team}</option>)}
                   </select>
                 </>
               )}
