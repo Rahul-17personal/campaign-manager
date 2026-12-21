@@ -41,6 +41,7 @@ export class SalesforceClient {
     if (response.status === 401) throw new Error("Salesforce authorization expired. Please sign in again.");
     if (response.status === 403) throw new Error("Salesforce denied this query. Check your object and field permissions.");
     if (!response.ok) throw new Error(`Salesforce API error (${response.status}): ${(await response.text()).slice(0, 400)}`);
+    if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
 
@@ -63,6 +64,7 @@ export class SalesforceClient {
   async describeObject(objectName: string): Promise<{
     createable?: boolean;
     updateable?: boolean;
+    deletable?: boolean;
     fields: Array<{
       name: string;
       label: string;
@@ -95,6 +97,35 @@ export class SalesforceClient {
     return this.request<T>(`/services/data/${env.SALESFORCE_API_VERSION}/sobjects/${objectName}`, {
       method: "POST",
       body: JSON.stringify(values),
+    });
+  }
+
+  async updateRecord(
+    objectName: string,
+    recordId: string,
+    values: Record<string, unknown>,
+  ): Promise<void> {
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
+      throw new Error("Invalid Salesforce object API name.");
+    }
+    if (!/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/.test(recordId)) {
+      throw new Error("Invalid Salesforce record ID.");
+    }
+    await this.request<void>(`/services/data/${env.SALESFORCE_API_VERSION}/sobjects/${objectName}/${recordId}`, {
+      method: "PATCH",
+      body: JSON.stringify(values),
+    });
+  }
+
+  async deleteRecord(objectName: string, recordId: string): Promise<void> {
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(objectName)) {
+      throw new Error("Invalid Salesforce object API name.");
+    }
+    if (!/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/.test(recordId)) {
+      throw new Error("Invalid Salesforce record ID.");
+    }
+    await this.request<void>(`/services/data/${env.SALESFORCE_API_VERSION}/sobjects/${objectName}/${recordId}`, {
+      method: "DELETE",
     });
   }
 
