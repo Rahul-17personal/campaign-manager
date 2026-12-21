@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiCampaignUser } from "@/lib/auth/api-user";
 import {
   claimLocalCampaignSync,
   recordLocalCampaignSyncAudit,
@@ -29,8 +29,8 @@ function errorText(result?: CompositeSaveResult) {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaigns-sync");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaigns-sync");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   const { campaignId } = await context.params;
   let claimedCampaign: LocalCampaign | null = null;
@@ -39,7 +39,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const claim = await claimLocalCampaignSync(
       campaignId,
       auth.user.salesforceOrgId,
-      auth.user.salesforceUserId,
+      auth.access.visibility,
     );
     if (!claim.campaign && claim.conflict) {
       return NextResponse.json({
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const campaign = claimedCampaign;
     if (!campaign.contacts.length) {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         salesforceSyncStatus: "FAILED",
         salesforceSyncError: "This campaign has no saved Contacts.",
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "This campaign has no saved Contacts." }, { status: 400 });
     }
     if (campaign.contacts.length > MAX_CAMPAIGN_CONTACTS) {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         salesforceSyncStatus: "FAILED",
         salesforceSyncError: "A Salesforce campaign batch cannot exceed " + MAX_CAMPAIGN_CONTACTS + " Contacts.",
@@ -79,7 +79,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!salesforceCampaignId) {
       const createAttemptAt = campaign.salesforceCreateAttemptedAt ?? new Date().toISOString();
       if (!campaign.salesforceCreateAttemptedAt) {
-        const marked = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        const marked = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
           ...current,
           salesforceCreateAttemptedAt: createAttemptAt,
         }));
@@ -127,7 +127,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         salesforceCampaignId = created.id;
       }
 
-      const saved = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      const saved = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         salesforceCampaignId,
       }));
@@ -190,7 +190,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       : null;
     const syncedAt = failedIds.length === 0 ? new Date().toISOString() : null;
 
-    const updatedCampaign = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+    const updatedCampaign = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
       ...current,
       salesforceCampaignId,
       salesforceSyncStatus: syncStatus,
@@ -247,7 +247,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       error: message,
     });
     try {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         salesforceSyncStatus: "FAILED",
         salesforceSyncError: message.slice(0, 1000),
