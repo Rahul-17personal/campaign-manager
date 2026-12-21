@@ -44,6 +44,37 @@ The signed-in manager's Salesforce user must also be able to query the User reco
 
 Standard users do not need either Permission Set for personal campaign access. They remain scoped to their own campaigns.
 
+## Campaign lifecycle and deletion
+
+### Status changes
+
+Users may change Campaign Status on Campaign records they can access, provided their Salesforce user has:
+
+- Campaign object **Read + Edit**.
+- **Marketing User** enabled on their Salesforce User record.
+- Field-level Edit access to Campaign `Status` and `EndDate`.
+
+Campaign Manager offers the requested active picklist values `Planned`, `Pending`, and `Completed`. Salesforce Campaign Status is a configurable picklist; add these exact values and activate them under Setup → Object Manager → Campaign → Fields & Relationships → Status. If a value is not active in the org, Campaign Manager will not offer it.
+
+When a user selects **Completed**, Campaign Manager sets Salesforce Campaign `EndDate` to the user's local calendar date at the time of selection. Changing the status back to Planned or Pending clears EndDate when Salesforce allows the field to be cleared.
+
+For an unsynced Campaign Manager draft, the selected status and end date are saved with the local campaign and included when the Salesforce Campaign is first created.
+
+### Delete access
+
+Only users with the active `Campaign_Manager_Admin` Permission Set see the delete action.
+
+For deletion of synced and Salesforce-native campaigns, the administrator's Salesforce user also needs:
+
+- Campaign object **Delete** permission.
+- **Marketing User** enabled on their Salesforce User record.
+
+A synced Campaign Manager campaign is deleted from Salesforce first. The local Campaign Manager record is removed only after Salesforce confirms deletion. An unsynced local draft is removed from Campaign Manager only. A Salesforce-native campaign is deleted directly from Salesforce.
+
+Salesforce deletion moves the Campaign to the Recycle Bin; Salesforce may also remove associated campaign events, tasks, and attachments. Confirm the impact before deleting. Contacts and Leads themselves are not deleted with the Campaign.
+
+
+
 ## Runtime behaviour
 
 - The server checks `PermissionSetAssignment` for the current user's non-revoked, non-expired `Campaign_Manager_Admin` assignment.
