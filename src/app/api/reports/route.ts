@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiCampaignUser } from "@/lib/auth/api-user";
-import { listLocalCampaigns } from "@/lib/campaigns/storage";
+import { listLocalCampaigns, type LocalCampaign } from "@/lib/campaigns/storage";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
-import { soqlIn } from "@/lib/salesforce/field-map";
+import { soqlIn, soqlLiteral } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
 
 export const runtime = "nodejs";
@@ -10,12 +10,206 @@ export const dynamic = "force-dynamic";
 
 const allowedRanges = ["7d", "30d", "90d", "all"] as const;
 type ReportRange = (typeof allowedRanges)[number];
+type CampaignChannel = "EMAIL" | "CALL" | "OTHER";
+type SourceType = "CAMPAIGN_MANAGER" | "SALESFORCE";
+
+type SalesforceOwner = {
+  id: string;
+  name: string;
+  username: string | null;
+  roleId: string | null;
+  roleName: string;
+};
+
+type SalesforceCampaignSnapshot = {
+  id: string;
+  name: string;
+  type: string | null;
+  status: string | null;
+  ownerId: string;
+  ownerName: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  isActive: boolean | null;
+  startDate: string | null;
+  endDate: string | null;
+  numberOfContacts: number;
+  numberOfLeads: number;
+  numberOfResponses: number;
+  numberSent: number;
+};
+
+const MAX_SALESFORCE_ROWS = 50_000;
+const SALESFORCE_QUERY_BATCH = 200;
 
 function count<T>(items: T[], predicate: (item: T) => boolean) {
   return items.filter(predicate).length;
 }
+
 function textField(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
+}
+
+function numberField(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function relationship(record: SfRecord, name: string): SfRecord | null {
+  const value = record[name];
+  return value && typeof value === "object" ? value as SfRecord : null;
+}
+
+function channelFromSalesforceType(value: string | null): CampaignChannel {
+  const type = (value ?? "").toLowerCase();
+  if (/email|e-mail|newsletter/.test(type)) return "EMAIL";
+  if (/call|phone|dial/.test(type)) return "CALL";
+  return "OTHER";
+}
+
+function isoOrNull(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+async function loadVisibleSalesforceUsers(
+  client: SalesforceClient,
+  access: NonNullable<Awaited<ReturnType<typeof apiCampaignUser>>["access"]>,
+): Promise<Map<string, SalesforceOwner>> {
+  const records: SfRecord[] = [];
+  const fields = "Id, Name, Username, UserRoleId, UserRole.Name";
+  if (access.visibility.allOrg) {
+    records.push(...await client.queryAllPages<SfRecord>(
+      "SELECT " + fields + " FROM User WHERE IsActive = true ORDER BY Name",
+      MAX_SALESFORCE_ROWS,
+    ));
+  } else {
+    const ownerIds = access.visibility.ownerSalesforceUserIds;
+    for (let offset = 0; offset < ownerIds.length; offset += SALESFORCE_QUERY_BATCH) {
+      const batch = ownerIds.slice(offset, offset + SALESFORCE_QUERY_BATCH);
+      records.push(...await client.queryAllPages<SfRecord>(
+        "SELECT " + fields + " FROM User WHERE Id IN " + soqlIn(batch) + " ORDER BY Name",
+        Math.max(batch.length, 1),
+      ));
+    }
+  }
+
+  const owners = new Map<string, SalesforceOwner>();
+  for (const record of records) {
+    const id = textField(record.Id);
+    if (!id) continue;
+    const role = relationship(record, "UserRole");
+    owners.set(id, {
+      id,
+      name: textField(record.Name) ?? textField(record.Username) ?? "Salesforce user",
+      username: textField(record.Username),
+      roleId: textField(record.UserRoleId),
+      roleName: (role ? textField(role.Name) : null) ?? "No Salesforce Role",
+    });
+  }
+  return owners;
+}
+
+async function loadSalesforceCampaigns(
+  client: SalesforceClient,
+  ownerIds: string[],
+  allOrg: boolean,
+  cutoff: Date | null,
+): Promise<SalesforceCampaignSnapshot[]> {
+  const description = await client.describeObject("Campaign");
+  const availableFields = new Set(description.fields.map((field) => field.name));
+  const requiredFields = ["Id", "Name", "OwnerId", "CreatedDate"];
+  const missingRequired = requiredFields.filter((field) => !availableFields.has(field));
+  if (missingRequired.length) {
+    throw new Error("Salesforce Campaign is missing readable required fields: " + missingRequired.join(", ") + ".");
+  }
+
+  const optionalFields = [
+    "Type", "Status", "StartDate", "EndDate", "IsActive",
+    "NumberOfContacts", "NumberOfLeads", "NumberOfResponses", "NumberSent",
+    "CreatedById", "LastModifiedDate",
+  ];
+  const selectedFields = [...requiredFields, ...optionalFields.filter((field) => availableFields.has(field))];
+  if (availableFields.has("CreatedById")) selectedFields.push("CreatedBy.Name");
+  selectedFields.push("Owner.Name");
+
+  const dateClause = cutoff ? " AND CreatedDate >= " + cutoff.toISOString() : "";
+  const baseQuery = "SELECT " + selectedFields.join(", ") + " FROM Campaign";
+  const queryRows = async (ownerBatch?: string[]) => {
+    const where = ownerBatch?.length ? " WHERE OwnerId IN " + soqlIn(ownerBatch) + dateClause
+      : dateClause ? " WHERE CreatedDate >= " + cutoff?.toISOString() : "";
+    return client.queryAllPages<SfRecord>(
+      baseQuery + where + " ORDER BY CreatedDate DESC",
+      MAX_SALESFORCE_ROWS,
+    );
+  };
+
+  let records: SfRecord[] = [];
+  if (allOrg) {
+    records = await queryRows();
+  } else {
+    const permittedOwnerIds = ownerIds.length ? ownerIds : [];
+    for (let offset = 0; offset < permittedOwnerIds.length; offset += SALESFORCE_QUERY_BATCH) {
+      const batch = permittedOwnerIds.slice(offset, offset + SALESFORCE_QUERY_BATCH);
+      records.push(...await queryRows(batch));
+      if (records.length >= MAX_SALESFORCE_ROWS) break;
+    }
+  }
+
+  const unique = new Map<string, SfRecord>();
+  for (const record of records) {
+    const id = textField(record.Id);
+    if (id) unique.set(id, record);
+  }
+
+  return [...unique.values()].map((record) => {
+    const owner = relationship(record, "Owner");
+    const createdBy = relationship(record, "CreatedBy");
+    return {
+      id: String(record.Id),
+      name: textField(record.Name) ?? "Untitled Salesforce campaign",
+      type: textField(record.Type),
+      status: textField(record.Status),
+      ownerId: textField(record.OwnerId) ?? "",
+      ownerName: owner ? textField(owner.Name) : null,
+      createdByName: createdBy ? textField(createdBy.Name) : null,
+      createdAt: textField(record.CreatedDate) ?? new Date(0).toISOString(),
+      updatedAt: textField(record.LastModifiedDate) ?? textField(record.CreatedDate) ?? new Date(0).toISOString(),
+      isActive: typeof record.IsActive === "boolean" ? record.IsActive : null,
+      startDate: isoOrNull(record.StartDate),
+      endDate: isoOrNull(record.EndDate),
+      numberOfContacts: numberField(record.NumberOfContacts),
+      numberOfLeads: numberField(record.NumberOfLeads),
+      numberOfResponses: numberField(record.NumberOfResponses),
+      numberSent: numberField(record.NumberSent),
+    };
+  });
+}
+
+function salesforceMetrics(snapshot: SalesforceCampaignSnapshot | undefined) {
+  return {
+    members: snapshot ? snapshot.numberOfContacts + snapshot.numberOfLeads : 0,
+    contacts: snapshot?.numberOfContacts ?? 0,
+    leads: snapshot?.numberOfLeads ?? 0,
+    responses: snapshot?.numberOfResponses ?? 0,
+    numberSent: snapshot?.numberSent ?? 0,
+    status: snapshot?.status ?? null,
+    type: snapshot?.type ?? null,
+    isActive: snapshot?.isActive ?? null,
+    startDate: snapshot?.startDate ?? null,
+    endDate: snapshot?.endDate ?? null,
+  };
+}
+
+function emptyEmailStats() {
+  return { accepted: 0, failed: 0, skipped: 0, uncertain: 0, sending: 0, notSent: 0 };
+}
+function emptyCallingStats() {
+  return { completed: 0, failed: 0, skipped: 0, queued: 0, inProgress: 0, notStarted: 0 };
 }
 
 export async function GET(request: NextRequest) {
@@ -37,66 +231,118 @@ export async function GET(request: NextRequest) {
     : new Date(generatedAt.getTime() - Number(range.slice(0, -1)) * 24 * 60 * 60 * 1000);
 
   try {
-    // Campaign storage rechecks org and owner scope before returning any rows.
     const stored = await listLocalCampaigns(auth.user.salesforceOrgId, auth.access.visibility);
-    const selected = stored.filter((campaign) => !cutoff || Date.parse(campaign.createdAt) >= cutoff.getTime());
-    const creatorIds = [...new Set(selected.map((campaign) => campaign.ownerSalesforceUserId).filter(Boolean))];
-    const creatorNames = new Map<string, { name: string; username: string | null; roleName: string | null }>();
+    const selectedLocal = stored.filter((campaign) => !cutoff || Date.parse(campaign.createdAt) >= cutoff.getTime());
+    const salesforce = await SalesforceClient.forUser(auth.user.id);
 
-    if (auth.user.salesforceUsername) {
-      creatorNames.set(auth.user.salesforceUserId, {
-        name: auth.user.salesforceUsername,
+    let users = new Map<string, SalesforceOwner>();
+    let userMetadataWarning: string | null = null;
+    try {
+      users = await loadVisibleSalesforceUsers(salesforce, auth.access);
+    } catch (error) {
+      userMetadataWarning = error instanceof Error ? error.message : "Salesforce user and role metadata could not be loaded.";
+      log("warn", "Salesforce report team list could not be resolved", { error: userMetadataWarning });
+    }
+
+    // Keep the signed-in user present even if Salesforce user listing is restricted.
+    if (!users.has(auth.user.salesforceUserId)) {
+      users.set(auth.user.salesforceUserId, {
+        id: auth.user.salesforceUserId,
+        name: auth.user.salesforceUsername ?? "Current Salesforce user",
         username: auth.user.salesforceUsername,
-        roleName: auth.access.roleName,
+        roleId: auth.access.roleId,
+        roleName: auth.access.roleName ?? "No Salesforce Role",
       });
     }
 
-    if (creatorIds.length) {
+    let salesforceCampaigns: SalesforceCampaignSnapshot[] = [];
+    let salesforceCampaignWarning: string | null = null;
+    try {
+      salesforceCampaigns = await loadSalesforceCampaigns(
+        salesforce,
+        auth.access.visibility.ownerSalesforceUserIds,
+        Boolean(auth.access.visibility.allOrg),
+        cutoff,
+      );
+    } catch (error) {
+      salesforceCampaignWarning = error instanceof Error
+        ? error.message
+        : "Salesforce Campaign records could not be loaded.";
+      log("warn", "Salesforce Campaign report records could not be loaded", {
+        salesforceUserId: auth.user.salesforceUserId,
+        error: salesforceCampaignWarning,
+      });
+    }
+
+    const ownerIdsToResolve = [...new Set([
+      ...selectedLocal.map((campaign) => campaign.ownerSalesforceUserId),
+      ...salesforceCampaigns.map((campaign) => campaign.ownerId),
+    ].filter(Boolean))].filter((id) => !users.has(id));
+    if (ownerIdsToResolve.length) {
       try {
-        const salesforce = await SalesforceClient.forUser(auth.user.id);
-        for (let offset = 0; offset < creatorIds.length; offset += 100) {
-          const batch = creatorIds.slice(offset, offset + 100);
-          const users = await salesforce.queryAllPages<SfRecord>(
-            "SELECT Id, Name, Username, UserRole.Name FROM User WHERE Id IN " + soqlIn(batch),
+        for (let offset = 0; offset < ownerIdsToResolve.length; offset += SALESFORCE_QUERY_BATCH) {
+          const batch = ownerIdsToResolve.slice(offset, offset + SALESFORCE_QUERY_BATCH);
+          const records = await salesforce.queryAllPages<SfRecord>(
+            "SELECT Id, Name, Username, UserRoleId, UserRole.Name FROM User WHERE Id IN " + soqlIn(batch),
             batch.length,
           );
-          for (const user of users) {
-            const id = textField(user.Id);
-            const name = textField(user.Name);
-            const username = textField(user.Username);
-            const relatedRole = user.UserRole && typeof user.UserRole === "object" ? user.UserRole as SfRecord : null;
-            const roleName = relatedRole ? textField(relatedRole.Name) : null;
-            if (id && (name || username)) {
-              creatorNames.set(id, { name: name || username || "Salesforce user", username, roleName });
-            }
+          for (const record of records) {
+            const id = textField(record.Id);
+            if (!id) continue;
+            const role = relationship(record, "UserRole");
+            users.set(id, {
+              id,
+              name: textField(record.Name) ?? textField(record.Username) ?? "Salesforce user",
+              username: textField(record.Username),
+              roleId: textField(record.UserRoleId),
+              roleName: (role ? textField(role.Name) : null) ?? "No Salesforce Role",
+            });
           }
         }
       } catch (error) {
-        log("warn", "Campaign owner metadata could not be resolved from Salesforce", {
-          error: error instanceof Error ? error.message : "Salesforce User lookup failed.",
+        log("warn", "Some Salesforce campaign owner names could not be resolved", {
+          error: error instanceof Error ? error.message : "Salesforce User owner lookup failed.",
         });
       }
     }
 
-    const scopedCampaigns = selected.map((campaign) => {
-      const creator = creatorNames.get(campaign.ownerSalesforceUserId);
+    const teamsSet = new Set<string>();
+    for (const owner of users.values()) teamsSet.add(owner.roleName);
+    for (const campaign of selectedLocal) {
+      const roleName = users.get(campaign.ownerSalesforceUserId)?.roleName;
+      teamsSet.add(roleName ?? campaign.team ?? "Unassigned");
+    }
+    for (const campaign of salesforceCampaigns) {
+      teamsSet.add(users.get(campaign.ownerId)?.roleName ?? "Unassigned");
+    }
+    const teams = [...teamsSet].filter(Boolean).sort((a, b) => a.localeCompare(b));
+
+    const localRows = selectedLocal.map((campaign: LocalCampaign) => {
+      const creator = users.get(campaign.ownerSalesforceUserId);
+      const snapshot = salesforceCampaigns.find((item) => item.id === campaign.salesforceCampaignId);
       const isEmail = (campaign.channel ?? "EMAIL") === "EMAIL";
       const contacts = campaign.contacts;
       const cadence = campaign.emailCadence ?? null;
+      const metrics = salesforceMetrics(snapshot);
+      const team = creator?.roleName ?? campaign.team ?? "Unassigned";
       return {
         id: campaign.id,
+        source: "CAMPAIGN_MANAGER" as SourceType,
+        salesforceUrl: snapshot
+          ? auth.user.salesforceInstanceUrl.replace(/\/+$/, "") + "/lightning/r/Campaign/" + snapshot.id + "/view"
+          : null,
         name: campaign.name,
-        channel: campaign.channel ?? "EMAIL",
+        channel: (campaign.channel ?? "EMAIL") as CampaignChannel,
         ownerSalesforceUserId: campaign.ownerSalesforceUserId,
-        team: creator?.roleName ?? campaign.team ?? "Unassigned",
-        createdBy: creator?.name ?? (campaign.ownerSalesforceUserId === auth.user.salesforceUserId
-          ? auth.user.salesforceUsername ?? "Current Salesforce user"
-          : "Salesforce user"),
+        ownerName: creator?.name ?? "Salesforce user",
+        team,
+        createdBy: creator?.name ?? "Salesforce user",
         createdByUsername: creator?.username ?? null,
-        campaignType: campaign.campaignType,
+        campaignType: campaign.campaignType ?? snapshot?.type ?? null,
         createdAt: campaign.createdAt,
         updatedAt: campaign.updatedAt,
-        contactCount: contacts.length,
+        contactCount: Math.max(contacts.length, metrics.members),
+        salesforceMetrics: metrics,
         email: {
           accepted: isEmail ? count(contacts, (contact) => contact.emailSendStatus === "ACCEPTED") : 0,
           failed: isEmail ? count(contacts, (contact) => contact.emailSendStatus === "FAILED") : 0,
@@ -129,13 +375,47 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const teams = [...new Set(scopedCampaigns.map((campaign) => campaign.team))].sort((a, b) => a.localeCompare(b));
-    const owners = [...new Map(scopedCampaigns.map((campaign) => [campaign.ownerSalesforceUserId, {
-      id: campaign.ownerSalesforceUserId, name: campaign.createdBy, team: campaign.team,
-    }])).values()].sort((a, b) => a.name.localeCompare(b.name));
+    const localSalesforceIds = new Set(selectedLocal.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
+    const externalRows = salesforceCampaigns
+      .filter((campaign) => !localSalesforceIds.has(campaign.id))
+      .map((campaign) => {
+        const owner = users.get(campaign.ownerId);
+        const channel = channelFromSalesforceType(campaign.type);
+        const metrics = salesforceMetrics(campaign);
+        return {
+          id: campaign.id,
+          source: "SALESFORCE" as SourceType,
+          salesforceUrl: auth.user.salesforceInstanceUrl.replace(/\/+$/, "") + "/lightning/r/Campaign/" + campaign.id + "/view",
+          name: campaign.name,
+          channel,
+          ownerSalesforceUserId: campaign.ownerId,
+          ownerName: owner?.name ?? campaign.ownerName ?? "Salesforce owner",
+          team: owner?.roleName ?? "Unassigned",
+          createdBy: campaign.createdByName ?? owner?.name ?? campaign.ownerName ?? "Salesforce user",
+          createdByUsername: null,
+          campaignType: campaign.type,
+          createdAt: campaign.createdAt,
+          updatedAt: campaign.updatedAt,
+          contactCount: metrics.members,
+          salesforceMetrics: metrics,
+          email: emptyEmailStats(),
+          calling: emptyCallingStats(),
+          salesforceSyncStatus: "IN_SALESFORCE",
+          salesforceCampaignId: campaign.id,
+          cadence: null,
+        };
+      });
 
-    // Requested filters can only reduce the already-authorized campaign set.
-    const campaigns = scopedCampaigns.filter((campaign) =>
+    const allCampaignRows = [...localRows, ...externalRows]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    // Filter choices derive from every user in the authorized Salesforce scope,
+    // not only owners who happen to have a locally saved Campaign Manager campaign.
+    const owners = [...users.values()]
+      .map((owner) => ({ id: owner.id, name: owner.name, team: owner.roleName }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const campaigns = allCampaignRows.filter((campaign) =>
       (!requestedTeam || campaign.team === requestedTeam)
       && (!requestedOwner || campaign.ownerSalesforceUserId === requestedOwner),
     );
@@ -158,6 +438,9 @@ export async function GET(request: NextRequest) {
       notStarted: callingCampaigns.reduce((sum, campaign) => sum + campaign.calling.notStarted, 0),
     };
     const teamMap = new Map<string, { team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number }>();
+    for (const teamName of teams) {
+      teamMap.set(teamName, { team: teamName, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0 });
+    }
     for (const campaign of campaigns) {
       const current = teamMap.get(campaign.team) ?? {
         team: campaign.team, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0,
@@ -165,7 +448,7 @@ export async function GET(request: NextRequest) {
       current.campaigns += 1;
       current.contacts += campaign.contactCount;
       if (campaign.channel === "EMAIL") current.emailCampaigns += 1;
-      else current.callingCampaigns += 1;
+      else if (campaign.channel === "CALL") current.callingCampaigns += 1;
       teamMap.set(campaign.team, current);
     }
 
@@ -189,33 +472,46 @@ export async function GET(request: NextRequest) {
         allOrg: Boolean(scope.visibility.allOrg),
         warning: scope.warning ?? null,
       },
+      sources: {
+        campaignManagerCampaignCount: localRows.length,
+        salesforceOnlyCampaignCount: externalRows.length,
+        salesforceCampaignsAvailable: salesforceCampaignWarning === null,
+        warning: salesforceCampaignWarning,
+        userMetadataWarning,
+      },
       summary: {
         campaignCount: campaigns.length,
+        campaignManagerCampaignCount: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER"),
+        salesforceOnlyCampaignCount: count(campaigns, (campaign) => campaign.source === "SALESFORCE"),
         emailCampaignCount: emailCampaigns.length,
         callingCampaignCount: callingCampaigns.length,
+        otherCampaignCount: count(campaigns, (campaign) => campaign.channel === "OTHER"),
         totalContacts: campaigns.reduce((sum, campaign) => sum + campaign.contactCount, 0),
-        salesforceSyncedCampaigns: count(campaigns, (campaign) => campaign.salesforceSyncStatus === "COMPLETED"),
-        salesforcePendingCampaigns: count(campaigns, (campaign) => campaign.salesforceSyncStatus === "PENDING" || campaign.salesforceSyncStatus === "IN_PROGRESS"),
-        salesforcePartialCampaigns: count(campaigns, (campaign) => campaign.salesforceSyncStatus === "PARTIAL"),
-        salesforceFailedCampaigns: count(campaigns, (campaign) => campaign.salesforceSyncStatus === "FAILED"),
+        salesforceResponses: campaigns.reduce((sum, campaign) => sum + campaign.salesforceMetrics.responses, 0),
+        salesforceSent: campaigns.reduce((sum, campaign) => sum + campaign.salesforceMetrics.numberSent, 0),
+        salesforceSyncedCampaigns: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER" && campaign.salesforceSyncStatus === "COMPLETED"),
+        salesforcePendingCampaigns: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER" && (campaign.salesforceSyncStatus === "PENDING" || campaign.salesforceSyncStatus === "IN_PROGRESS")),
+        salesforcePartialCampaigns: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER" && campaign.salesforceSyncStatus === "PARTIAL"),
+        salesforceFailedCampaigns: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER" && campaign.salesforceSyncStatus === "FAILED"),
         activeCadences: count(campaigns, (campaign) => campaign.cadence?.status === "ACTIVE" || campaign.cadence?.status === "RUNNING"),
         pausedCadences: count(campaigns, (campaign) => campaign.cadence?.status === "PAUSED"),
         completedCadences: count(campaigns, (campaign) => campaign.cadence?.status === "COMPLETED"),
       },
       email,
       calling,
-      teams: [...teamMap.values()].sort((a, b) => b.contacts - a.contacts),
+      teams: [...teamMap.values()].sort((a, b) => b.contacts - a.contacts || a.team.localeCompare(b.team)),
       campaigns,
       dataNotes: [
-        "Campaigns are filtered by campaign creation date for the selected period.",
-        "Contact totals count campaign memberships; the same Contact can appear in more than one campaign.",
-        "Email accepted/failed/skipped figures are current recipient statuses, not historical send-attempt counts.",
-        "Accepted means the Power Automate/Outlook connector accepted the send action; it does not confirm inbox delivery.",
+        "Campaign register combines local Campaign Manager records with Salesforce Campaign records visible to the signed-in user.",
+        "Local Campaign Manager records are de-duplicated against their linked Salesforce Campaign ID.",
+        "Salesforce recipients use Campaign.NumberOfContacts plus Campaign.NumberOfLeads; responses and sent counts use Salesforce Campaign summary fields.",
+        "Email accepted/failed and call queue outcomes are tracked only for sends and calls executed through Campaign Manager. Salesforce-native campaigns do not inherit those local outcomes.",
+        "Team names come from the Salesforce UserRole assigned to the campaign owner. Team and owner filters only narrow the authorized owner scope.",
         scope.level === "ADMIN"
-          ? "Reports include Campaign Manager campaigns across the connected Salesforce organisation."
+          ? "Administrator reports include Salesforce Campaigns available to this user. Grant Campaign View All Records for organisation-wide campaign visibility."
           : scope.level === "MANAGER"
-            ? "Reports include campaigns owned by users in the signed-in user's Salesforce role and subordinate roles."
-            : "Reports include campaigns owned by the signed-in Salesforce user.",
+            ? "Manager reports include Salesforce Campaigns owned by the signed-in user's Salesforce role and subordinate roles, subject to Salesforce record sharing."
+            : "Standard-user reports include Salesforce Campaigns owned by the signed-in Salesforce user, subject to Salesforce record sharing.",
       ],
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
