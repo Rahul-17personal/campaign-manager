@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { apiUser } from "@/lib/auth/api-user";
-import { getLocalCampaign, updateLocalCampaign } from "@/lib/campaigns/storage";
+import { getLocalCampaign, updateLocalCampaign, type LocalCampaignCadence } from "@/lib/campaigns/storage";
 import { nextCadenceRunAt } from "@/lib/campaigns/cadence";
 import { sanitizeEmailHtml } from "@/lib/email/content";
 
@@ -34,7 +34,7 @@ const actionSchema = z.object({ action: z.enum(["pause", "resume", "cancel"]) })
 function attachmentBytes(value: string) {
   return Buffer.from(value, "base64").byteLength;
 }
-function publicCadence(cadence: NonNullable<Awaited<ReturnType<typeof getLocalCampaign>> extends infer T ? T extends { emailCadence?: infer C } ? C : never : never>) {
+function publicCadence(cadence: LocalCampaignCadence) {
   return {
     id: cadence.id,
     status: cadence.status,
@@ -67,7 +67,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return NextResponse.json({
       campaignId: campaign.id,
       cadence: campaign.emailCadence ? publicCadence(campaign.emailCadence) : null,
-      headers: undefined,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Cadence could not be loaded." }, { status: 500 });
@@ -170,7 +169,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     let nextRunAt = cadence.nextRunAt;
     let status = cadence.status;
     if (parsed.data.action === "pause") {
-      if (status !== "ACTIVE" && status !== "RUNNING") return NextResponse.json({ error: "Only an active cadence can be paused." }, { status: 409 });
+      if (status !== "ACTIVE") return NextResponse.json({ error: "A cadence can only be paused between scheduled runs. Wait for the current run to finish." }, { status: 409 });
       status = "PAUSED";
     } else if (parsed.data.action === "resume") {
       if (status !== "PAUSED" && status !== "FAILED") return NextResponse.json({ error: "Only a paused or failed cadence can be resumed." }, { status: 409 });
