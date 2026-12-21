@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiCampaignUser } from "@/lib/auth/api-user";
 import { getLocalCampaign, type LocalCampaignContact } from "@/lib/campaigns/storage";
 
 export const runtime = "nodejs";
@@ -8,15 +8,15 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ campaignId: string }> };
 
 export async function GET(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaign-details");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaign-details");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
 
   const { campaignId } = await context.params;
   try {
     const campaign = await getLocalCampaign(
       campaignId,
       auth.user.salesforceOrgId,
-      auth.user.salesforceUserId,
+      auth.access.visibility,
     );
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
 
