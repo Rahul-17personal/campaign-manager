@@ -375,7 +375,7 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const localSalesforceIds = new Set(selectedLocal.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
+    const localSalesforceIds = new Set(stored.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
     const externalRows = salesforceCampaigns
       .filter((campaign) => !localSalesforceIds.has(campaign.id))
       .map((campaign) => {
@@ -438,7 +438,7 @@ export async function GET(request: NextRequest) {
       notStarted: callingCampaigns.reduce((sum, campaign) => sum + campaign.calling.notStarted, 0),
     };
     const teamMap = new Map<string, { team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number }>();
-    for (const teamName of teams) {
+    for (const teamName of teams.filter((name) => !requestedTeam || name === requestedTeam)) {
       teamMap.set(teamName, { team: teamName, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0 });
     }
     for (const campaign of campaigns) {
