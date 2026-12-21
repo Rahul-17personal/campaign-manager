@@ -129,6 +129,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
   const [data, setData] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [busyCampaignId, setBusyCampaignId] = useState<string | null>(null);
 
@@ -203,6 +204,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
   async function changeCampaignStatus(campaign: ReportCampaign, status: CampaignStatus) {
     setBusyCampaignId(campaign.id);
     setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/campaigns/" + encodeURIComponent(campaign.id) + "/lifecycle", {
         method: "PATCH",
@@ -214,6 +216,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Campaign status could not be updated.");
+      setNotice(result.message || "Campaign status updated.");
       await loadReport();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Campaign status could not be updated.");
@@ -231,10 +234,12 @@ export function ReportsWorkspace({ username }: { username: string }) {
 
     setBusyCampaignId(campaign.id);
     setError("");
+    setNotice("");
     try {
       const response = await fetch("/api/campaigns/" + encodeURIComponent(campaign.id), { method: "DELETE" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Campaign could not be deleted.");
+      setNotice(result.message || "Campaign deleted.");
       await loadReport();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Campaign could not be deleted.");
@@ -317,6 +322,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
           {data?.sources.userMetadataWarning && <div className="alert warning"><AlertTriangle size={16} />Some Salesforce team and owner metadata could not be loaded: {data.sources.userMetadataWarning}. Check User visibility and View All Users.</div>}
           {data?.actions.warning && <div className="alert warning"><AlertTriangle size={16} />{data.actions.warning}</div>}
           {error && <div className="alert error"><XCircle size={16} />{error}</div>}
+          {notice && <div className="alert success" role="status"><ShieldCheck size={16} />{notice}</div>}
 
           {loading && !data ? (
             <div className="reports-loading"><RefreshCw size={18} className="spin" /> Building your campaign report...</div>
