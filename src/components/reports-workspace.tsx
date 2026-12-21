@@ -459,8 +459,10 @@ export function ReportsWorkspace({ username }: { username: string }) {
                                 disabled={busyCampaignId === campaign.id}
                                 onChange={(event) => {
                                   const next = event.target.value;
-                                  if (next === "Planned" || next === "Pending" || next === "Completed") {
-                                    void changeCampaignStatus(campaign, next);
+                                  const normalized = next.toLowerCase();
+                                  if (normalized === "planned" || normalized === "pending" || normalized === "completed") {
+                                    const canonical = normalized === "planned" ? "Planned" : normalized === "pending" ? "Pending" : "Completed";
+                                    void changeCampaignStatus(campaign, canonical);
                                   }
                                 }}
                                 title={campaign.salesforceMetrics.endDate ? "End date: " + campaign.salesforceMetrics.endDate : "Select a Salesforce campaign status"}
