@@ -27,7 +27,7 @@ type AccessCacheGlobal = typeof globalThis & { __campaignManagerAccessCache?: Ma
 const cacheGlobal = globalThis as AccessCacheGlobal;
 const accessCache = cacheGlobal.__campaignManagerAccessCache ?? new Map<string, CachedAccess>();
 cacheGlobal.__campaignManagerAccessCache = accessCache;
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 30_000;
 
 function ownOnly(user: SalesforceAppUser, warning?: string): CampaignAccessContext {
   const owners = [user.salesforceUserId];
@@ -74,6 +74,7 @@ async function resolveFromSalesforce(user: SalesforceAppUser): Promise<CampaignA
   const client = await SalesforceClient.forUser(user.id);
 
   if (await hasAdminPermission(client, user.salesforceUserId)) {
+    if (!user.salesforceOrgId) return ownOnly(user, "Salesforce organisation ID is unavailable; organisation-wide access is disabled.");
     const owners = [user.salesforceUserId];
     return {
       level: "ADMIN",
@@ -104,6 +105,7 @@ async function resolveFromSalesforce(user: SalesforceAppUser): Promise<CampaignA
       "SELECT Id, ParentRoleId, Name FROM UserRole",
       10_000,
     );
+    if (roles.length >= 10_000) throw new Error("Salesforce role hierarchy exceeds the supported read limit; access restricted to the current user.");
     const children = new Map<string, string[]>();
     for (const role of roles) {
       const id = stringField(role, "Id");
@@ -128,13 +130,16 @@ async function resolveFromSalesforce(user: SalesforceAppUser): Promise<CampaignA
     }
 
     const owners = new Set<string>([user.salesforceUserId]);
-    const roleIds = [roleId, ...descendants];
+    // Same-role peers are intentionally excluded. Visibility is the signed-in user
+    // plus users assigned to descendant roles only.
+    const roleIds = descendants;
     for (let offset = 0; offset < roleIds.length; offset += 100) {
       const batch = roleIds.slice(offset, offset + 100);
       const roleUsers = await client.queryAllPages<SfRecord>(
         "SELECT Id, UserRoleId FROM User WHERE UserRoleId IN " + soqlIn(batch),
         10_000,
       );
+      if (roleUsers.length >= 10_000) throw new Error("Salesforce subordinate user results exceed the supported read limit; access restricted to the current user.");
       for (const roleUser of roleUsers) {
         const ownerId = stringField(roleUser, "Id");
         if (ownerId) owners.add(ownerId);
