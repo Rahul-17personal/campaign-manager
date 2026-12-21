@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiUser } from "@/lib/auth/api-user";
-import { getLocalCampaign } from "@/lib/campaigns/storage";
+import { getLocalCampaign, type LocalCampaignContact } from "@/lib/campaigns/storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       callAttemptedAt: contact.callAttemptedAt,
       callResult: contact.callResult,
     }));
-    const count = (predicate: (contact: typeof campaign.contacts[number]) => boolean) =>
+    const count = (predicate: (contact: LocalCampaignContact) => boolean) =>
       campaign.contacts.filter(predicate).length;
 
     return NextResponse.json({
