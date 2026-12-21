@@ -12,6 +12,7 @@ type ReportCampaign = {
   id: string;
   name: string;
   channel: "EMAIL" | "CALL";
+  ownerSalesforceUserId: string;
   team: string;
   createdBy: string;
   createdByUsername: string | null;
@@ -41,6 +42,19 @@ type ReportCampaign = {
 type ReportsData = {
   generatedAt: string;
   range: RangeKey;
+  scope: {
+    level: "ADMIN" | "MANAGER" | "USER";
+    label: string;
+    roleName: string | null;
+    visibleOwnerCount: number;
+    allOrg: boolean;
+    warning: string | null;
+  };
+  filters: {
+    teams: string[];
+    owners: Array<{ id: string; name: string; team: string }>;
+  };
+  appliedFilters: { team: string; owner: string };
   summary: {
     campaignCount: number;
     emailCampaignCount: number;
@@ -72,6 +86,8 @@ const csvCell = (value: unknown) => '"' + String(value ?? "").replaceAll('"', '"
 
 export function ReportsWorkspace({ username }: { username: string }) {
   const [range, setRange] = useState<RangeKey>("30d");
+  const [team, setTeam] = useState("");
+  const [owner, setOwner] = useState("");
   const [data, setData] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -81,7 +97,10 @@ export function ReportsWorkspace({ username }: { username: string }) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/reports?range=" + range, { cache: "no-store" });
+      const params = new URLSearchParams({ range });
+      if (team) params.set("team", team);
+      if (owner) params.set("owner", owner);
+      const response = await fetch("/api/reports?" + params.toString(), { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Reports could not be loaded.");
       setData(result as ReportsData);
@@ -90,9 +109,15 @@ export function ReportsWorkspace({ username }: { username: string }) {
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [range, team, owner]);
 
   useEffect(() => { void loadReport(); }, [loadReport]);
+
+  useEffect(() => {
+    if (!data) return;
+    if (team && !data.filters.teams.includes(team)) setTeam("");
+    if (owner && !data.filters.owners.some((item) => item.id === owner)) setOwner("");
+  }, [data, team, owner]);
 
   const visibleCampaigns = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -162,6 +187,18 @@ export function ReportsWorkspace({ username }: { username: string }) {
               <p className="subtitle">A management overview of campaign reach, email and calling outcomes, cadence activity, and Salesforce sync health.</p>
             </div>
             <div className="reports-heading-actions">
+              {data?.scope.level !== "USER" && (
+                <>
+                  <select aria-label="Filter reports by team" value={team} onChange={(event) => { setTeam(event.target.value); setOwner(""); }}>
+                    <option value="">All teams</option>
+                    {data?.filters.teams.map((item) => <option key={item} value={item}>{item}</option>)}
+                  </select>
+                  <select aria-label="Filter reports by campaign owner" value={owner} onChange={(event) => setOwner(event.target.value)}>
+                    <option value="">All campaign owners</option>
+                    {data?.filters.owners.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.team}</option>)}
+                  </select>
+                </>
+              )}
               <select aria-label="Report date range" value={range} onChange={(event) => setRange(event.target.value as RangeKey)}>
                 <option value="7d">Last 7 days</option>
                 <option value="30d">Last 30 days</option>
@@ -181,10 +218,11 @@ export function ReportsWorkspace({ username }: { username: string }) {
           </div>
 
           <div className="reports-context-strip">
-            <div><ShieldCheck size={15} /><span>Report scope: campaigns owned by the signed-in Salesforce user</span></div>
+            <div><ShieldCheck size={15} /><span>{data ? "Report scope: " + data.scope.label : "Resolving Salesforce reporting access..."}</span></div>
             <small>{data ? "Generated " + dateTime(data.generatedAt) : "Loading report data..."}</small>
           </div>
 
+          {data?.scope.warning && <div className="alert warning"><ShieldCheck size={16} />{data.scope.warning}</div>}
           {error && <div className="alert error"><XCircle size={16} />{error}</div>}
 
           {loading && !data ? (
