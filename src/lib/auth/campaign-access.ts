@@ -77,23 +77,34 @@ function stringField(record: SfRecord, field: string): string | null {
 }
 
 async function hasAdminPermission(client: SalesforceClient, userId: string): Promise<boolean> {
+  const base = "SELECT Id, ExpirationDate, IsActive FROM PermissionSetAssignment"
+    + " WHERE AssigneeId = " + soqlLiteral(userId)
+    + " AND PermissionSet.Name = " + soqlLiteral(CAMPAIGN_MANAGER_ADMIN_PERMISSION_SET)
+    + " AND IsActive = true"
+    + " AND (ExpirationDate = NULL OR ExpirationDate >= TODAY)";
+
   try {
+    // IsRevoked is only exposed when Salesforce User Access Policies are enabled.
     const assignments = await client.queryAllPages<SfRecord>(
-      "SELECT Id, ExpirationDate FROM PermissionSetAssignment"
-      + " WHERE AssigneeId = " + soqlLiteral(userId)
-      + " AND PermissionSet.Name = " + soqlLiteral(CAMPAIGN_MANAGER_ADMIN_PERMISSION_SET)
-      + " AND IsRevoked = false"
-      + " AND (ExpirationDate = NULL OR ExpirationDate >= TODAY)",
+      base.replace("SELECT Id, ExpirationDate, IsActive", "SELECT Id, ExpirationDate, IsActive, IsRevoked")
+        + " AND IsRevoked = false",
       20,
     );
     return assignments.length > 0;
-  } catch (error) {
-    // Salesforce restricts this setup object. Query failure must never grant admin.
-    log("warn", "Campaign Manager admin permission could not be verified; using hierarchy scope", {
-      salesforceUserId: userId,
-      error: error instanceof Error ? error.message : "PermissionSetAssignment query failed.",
-    });
-    return false;
+  } catch (withRevokedError) {
+    try {
+      // In orgs without User Access Policies, IsRevoked is not queryable.
+      // IsActive and ExpirationDate still verify an active, non-expired assignment.
+      const assignments = await client.queryAllPages<SfRecord>(base, 20);
+      return assignments.length > 0;
+    } catch (error) {
+      log("warn", "Campaign Manager admin permission could not be verified; using hierarchy scope", {
+        salesforceUserId: userId,
+        error: error instanceof Error ? error.message : "PermissionSetAssignment query failed.",
+        revokedFieldQueryError: withRevokedError instanceof Error ? withRevokedError.message : "IsRevoked query failed.",
+      });
+      return false;
+    }
   }
 }
 
