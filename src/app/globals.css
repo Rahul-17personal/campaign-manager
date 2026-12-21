@@ -2888,6 +2888,7 @@ html,body{background:#f7f9fd;color:#14213d}
 
 /* Shared application navigation: the Campaign Manager brand is Home. */
 .side-brand{
+  color:inherit;
   text-decoration:none;
   cursor:pointer;
   transition:opacity .16s ease,transform .16s ease;
@@ -3161,7 +3162,7 @@ html,body{background:#f7f9fd;color:#14213d}
   .content-wrap.saved-campaigns-wrap,
   .content-wrap.reports-wrap{padding:28px 24px 40px}
   .saved-campaigns-wrap .page-heading{align-items:flex-start}
-  .saved-campaigns-item{align-items:flex-start}
+  .saved-campaign-item{align-items:flex-start}
 }
 @media(max-width:760px){
   .content-wrap.saved-campaigns-wrap,
