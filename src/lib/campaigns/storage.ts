@@ -435,6 +435,58 @@ export async function updateLocalCampaign(
   });
 }
 
+export async function deleteLocalCampaign(
+  campaignId: string,
+  salesforceOrgId: string | null,
+  ownerScope: CampaignOwnerScope,
+  deletedBySalesforceUserId: string,
+): Promise<LocalCampaign | null> {
+  return serialize(async () => {
+    const store = await readStore();
+    const index = store.campaigns.findIndex(
+      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, ownerScope),
+    );
+    if (index < 0) return null;
+
+    const [deleted] = store.campaigns.splice(index, 1);
+    store.auditEvents.push({
+      id: randomUUID(),
+      ownerSalesforceUserId: deleted.ownerSalesforceUserId,
+      campaignId: deleted.id,
+      action: "CAMPAIGN_DELETED",
+      createdAt: new Date().toISOString(),
+      metadata: {
+        name: deleted.name,
+        salesforceCampaignId: deleted.salesforceCampaignId,
+        deletedBySalesforceUserId,
+      },
+    });
+    await writeStore(store);
+    return deleted;
+  });
+}
+
+export async function recordLocalCampaignStatusAudit(
+  campaign: LocalCampaign,
+  actorSalesforceUserId: string,
+  previousStatus: string | null,
+  nextStatus: string,
+  endDate: string | null,
+): Promise<void> {
+  await serialize(async () => {
+    const store = await readStore();
+    store.auditEvents.push({
+      id: randomUUID(),
+      ownerSalesforceUserId: campaign.ownerSalesforceUserId,
+      campaignId: campaign.id,
+      action: "CAMPAIGN_STATUS_CHANGED",
+      createdAt: new Date().toISOString(),
+      metadata: { actorSalesforceUserId, previousStatus, nextStatus, endDate },
+    });
+    await writeStore(store);
+  });
+}
+
 export async function recordLocalCampaignSyncAudit(
   campaign: LocalCampaign,
   metadata: Record<string, unknown>,
