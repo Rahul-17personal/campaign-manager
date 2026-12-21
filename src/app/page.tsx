@@ -29,11 +29,6 @@ export default function Home() {
           <span>Access follows your Salesforce permissions</span>
         </div>
 
-        <div className="login-capabilities" aria-label="Workspace capabilities">
-          <div><span>01</span><strong>Discover</strong><small>Target accounts</small></div>
-          <div><span>02</span><strong>Understand</strong><small>Engagement signals</small></div>
-          <div><span>03</span><strong>Engage</strong><small>Coordinated outreach</small></div>
-        </div>
       </div>
     </section>
 
