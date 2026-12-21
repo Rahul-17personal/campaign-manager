@@ -16,3 +16,11 @@ export async function apiUser(request: Request, action: string) {
     return { user: null, response: NextResponse.json({ error: "Authentication required." }, { status: 401 }) };
   }
 }
+
+export async function apiCampaignUser(request: Request, action: string) {
+  const auth = await apiUser(request, action);
+  if (auth.response || !auth.user) return { ...auth, access: null };
+  const { resolveCampaignAccess } = await import("@/lib/auth/campaign-access");
+  const access = await resolveCampaignAccess(auth.user);
+  return { ...auth, access };
+}
