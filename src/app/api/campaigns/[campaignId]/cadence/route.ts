@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiCampaignUser } from "@/lib/auth/api-user";
 import { getLocalCampaign, updateLocalCampaign, type LocalCampaignCadence } from "@/lib/campaigns/storage";
 import { nextCadenceRunAt } from "@/lib/campaigns/cadence";
 import { sanitizeEmailHtml } from "@/lib/email/content";
@@ -58,11 +58,11 @@ function publicCadence(cadence: LocalCampaignCadence) {
 }
 
 export async function GET(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaign-cadence-read");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaign-cadence-read");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const { campaignId } = await context.params;
   try {
-    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
     return NextResponse.json({
       campaignId: campaign.id,
@@ -74,15 +74,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaign-cadence-create");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaign-cadence-create");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const { campaignId } = await context.params;
   const body = await request.json().catch(() => null);
   const parsed = cadenceSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid cadence settings.", issues: parsed.error.issues }, { status: 400 });
 
   try {
-    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
     if ((campaign.channel ?? "EMAIL") !== "EMAIL") {
       return NextResponse.json({ error: "Email cadence is only available for email campaigns." }, { status: 409 });
@@ -112,7 +112,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }, now);
 
     const createdAt = now.toISOString();
-    const saved = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+    const saved = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
       ...current,
       emailCadence: {
         id: randomUUID(),
@@ -153,15 +153,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
 }
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaign-cadence-update");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaign-cadence-update");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const { campaignId } = await context.params;
   const body = await request.json().catch(() => null);
   const parsed = actionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Choose pause, resume or cancel." }, { status: 400 });
 
   try {
-    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
     const cadence = campaign.emailCadence;
     if (!cadence) return NextResponse.json({ error: "This campaign does not have a cadence." }, { status: 404 });
@@ -182,7 +182,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       nextRunAt = null;
     }
 
-    const saved = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+    const saved = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
       ...current,
       emailCadence: current.emailCadence ? {
         ...current.emailCadence,
