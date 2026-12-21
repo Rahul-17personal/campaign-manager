@@ -1,0 +1,67 @@
+# Salesforce-driven Campaign Manager access control
+
+## Access levels
+
+Campaign Manager derives data visibility from the Salesforce identity used for the current login. The application does not trust a role, team, owner ID, or administrator flag sent by the browser.
+
+| Effective level | How it is determined | Campaign visibility |
+|---|---|---|
+| System administrator | Active assignment of the exact `Campaign_Manager_Admin` Permission Set | All Campaign Manager campaigns in the same Salesforce org |
+| Manager | Current user's `UserRole` plus all descendant roles in the Salesforce `UserRole.ParentRoleId` tree | Campaigns owned by the signed-in user and users in descendant roles |
+| Standard user | Default, or when hierarchy cannot be verified | Campaigns owned by the signed-in user only |
+
+Users in the same Salesforce role are not automatically treated as each other's subordinates. The resolver adds the signed-in user separately and adds users assigned to descendant roles only.
+
+## Salesforce setup
+
+Create and assign the following Permission Sets in Salesforce Setup → Permission Sets.
+
+### 1. Campaign_Manager_Admin
+
+The Permission Set **API Name must be exactly** `Campaign_Manager_Admin`. Assign it only to approved Campaign Manager system administrators.
+
+Required system permissions:
+
+- **View Setup and Configuration** — Salesforce restricts reads from `PermissionSetAssignment` to users with View Setup and Configuration, Assign Permission Sets, or Manage Users. Campaign Manager checks the active assignment of this exact Permission Set; query failure never grants administrator access.
+- **View Roles and Role Hierarchy** — required when reading the `UserRole` hierarchy.
+- **View All Users** — recommended for complete campaign-owner names and role labels across the org.
+
+Do not grant Modify All Data or View All Data merely for Campaign Manager. The application uses its own campaign-owner scope and the signed-in user's Salesforce OAuth session.
+
+### 2. Campaign_Manager_Hierarchy_Access
+
+Create a Permission Set with the exact API Name `Campaign_Manager_Hierarchy_Access` and assign it to managers who should see their Salesforce role hierarchy in Campaign Manager.
+
+Required system permission:
+
+- **View Roles and Role Hierarchy**
+
+The signed-in manager's Salesforce user must also be able to query the User records belonging to the subordinate roles returned by their hierarchy. If Salesforce does not return those records, Campaign Manager fails closed to the current user's own campaigns and displays a warning in Reports.
+
+Standard users do not need either Permission Set for personal campaign access. They remain scoped to their own campaigns.
+
+## Runtime behaviour
+
+- The server checks `PermissionSetAssignment` for the current user's non-revoked, non-expired `Campaign_Manager_Admin` assignment.
+- If the user is not an app administrator, the server reads their Salesforce `UserRoleId`, loads the role tree, and resolves users in descendant roles.
+- The access decision is cached in-process for 30 seconds. A new login or a later request refreshes the scope after the cache expires.
+- If Salesforce denies access to setup objects, role records, or subordinate User records, access is reduced to the signed-in user's own campaigns. It is never widened on a lookup error.
+- Campaign reads and writes are scoped by both Salesforce Org ID and the verified owner scope in the server-side storage layer.
+- Reports derive team names from the campaign owner's Salesforce `UserRole.Name`. The old saved team text is used only as a fallback when owner metadata cannot be resolved.
+- Team and owner report filters are generated from the already-authorized campaign set. Changing a filter cannot reveal another team's data.
+
+## Deployment and storage limitation
+
+The current campaign repository persists campaigns in `.local-data/campaigns.json`. Multiple signed-in users can share campaign data and hierarchy filtering on a **single application instance with one shared data directory**. This is not a safe shared datastore for horizontally scaled EC2 instances or multiple Next.js processes. Before running multiple app instances, move campaign, contact, cadence, and audit data to the shared PostgreSQL database and use transactional owner-scoped queries. The existing Prisma schema is a starting point but does not yet represent every field in the active JSON campaign model.
+
+In production, keep `LOCAL_AUTH_MODE=database` so Salesforce users and encrypted OAuth tokens are persisted in PostgreSQL. Do not use `LOCAL_AUTH_MODE=memory` outside local development.
+
+## Validation checklist
+
+1. Assign `Campaign_Manager_Admin` to one test administrator and confirm that Reports shows the entire connected org.
+2. Assign `Campaign_Manager_Hierarchy_Access` to a manager with at least one subordinate Salesforce role.
+3. Create campaigns as a manager, a subordinate, a same-role peer, and an unrelated user.
+4. Confirm the manager sees their own and subordinate campaigns, but not same-role peers or unrelated users.
+5. Confirm a standard user sees only their own campaigns.
+6. Remove the admin Permission Set and confirm organisation-wide visibility expires after the short access-cache window.
+7. Test with users whose Salesforce profile cannot query PermissionSetAssignment or UserRole and confirm the application falls back to personal scope rather than broadening access.
