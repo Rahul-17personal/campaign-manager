@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowLeft, BarChart3, CalendarClock, CheckCircle2, Download,
+  AlertTriangle, BarChart3, Download, Printer,
   FileSpreadsheet, Mail, Phone, RefreshCw, Search, ShieldCheck, Target, Users, XCircle,
 } from "lucide-react";
 
@@ -168,6 +168,9 @@ export function ReportsWorkspace({ username }: { username: string }) {
               </select>
               <button className="secondary-button" type="button" onClick={() => void loadReport()} disabled={loading}>
                 <RefreshCw size={14} className={loading ? "spin" : ""} /> Refresh
+              </button>
+              <button className="secondary-button" type="button" onClick={() => window.print()} disabled={!data || loading}>
+                <Printer size={14} /> Print / PDF
               </button>
               <button className="primary-button" type="button" onClick={exportCsv} disabled={!data || loading}>
                 <Download size={14} /> Export CSV
