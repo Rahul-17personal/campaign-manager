@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiCampaignUser } from "@/lib/auth/api-user";
 import { getLocalCampaign, claimLocalCampaignEmailSend, updateLocalCampaign } from "@/lib/campaigns/storage";
 import { validateEmailCampaignSelection } from "@/lib/campaigns/validate-email-selection";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
@@ -40,8 +40,8 @@ function mergeText(value: string, contact: {
 }
 
 export async function POST(request: NextRequest, context: RouteContext) {
-  const auth = await apiUser(request, "campaign-email-send");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "campaign-email-send");
+  if (auth.response || !auth.user || !auth.access) return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const { campaignId } = await context.params;
 
   const body = await request.json().catch(() => null);
@@ -61,7 +61,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   let claim: Awaited<ReturnType<typeof claimLocalCampaignEmailSend>> | null = null;
   try {
-    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    const campaign = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
     if ((campaign.channel ?? "EMAIL") !== "EMAIL") {
       return NextResponse.json({ error: "Email sending is disabled for Calling campaigns." }, { status: 409 });
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Set POWER_AUTOMATE_FLOW_URL and POWER_AUTOMATE_SHARED_SECRET in your local .env, then restart npm run dev." }, { status: 409 });
     }
 
-    claim = await claimLocalCampaignEmailSend(campaign.id, auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    claim = await claimLocalCampaignEmailSend(campaign.id, auth.user.salesforceOrgId, auth.access.visibility);
     if (!claim.campaign && claim.conflict) {
       return NextResponse.json({ error: "This campaign is already sending. Wait for the current batch to finish." }, { status: 409 });
     }
@@ -89,19 +89,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       .filter((contact) => contact.emailSendStatus === "SENDING")
       .map((contact) => contact.salesforceContactId);
     if (strandedIds.length) {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         contacts: current.contacts.map((contact) => strandedIds.includes(contact.salesforceContactId)
           ? { ...contact, emailSendStatus: "UNKNOWN", emailSendError: "A previous send request stopped while this message was in progress. Check Sent Items before retrying." }
           : contact),
       }));
-      claimedCampaign = (await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId)) ?? claimedCampaign;
+      claimedCampaign = (await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility)) ?? claimedCampaign;
     }
     const retryableContacts = claimedCampaign.contacts.filter((contact) =>
       !["ACCEPTED", "UNKNOWN", "SENDING", "SKIPPED"].includes(contact.emailSendStatus ?? "NOT_SENT"),
     );
     if (!retryableContacts.length) {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         emailSendStatus: current.contacts.some((contact) => contact.emailSendStatus === "UNKNOWN") ? "PARTIAL" : "COMPLETED",
         emailSendStartedAt: null,
@@ -125,7 +125,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const excludedById = new Map(eligibility.excluded.map((contact) => [contact.id, contact]));
 
     if (eligibility.excluded.length) {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         contacts: current.contacts.map((contact) => {
           const excluded = excludedById.get(contact.salesforceContactId);
@@ -158,7 +158,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         continue;
       }
 
-      const marked = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      const marked = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         contacts: current.contacts.map((contact) => contact.salesforceContactId === savedContact.salesforceContactId
           ? { ...contact, emailSendStatus: "SENDING", emailSendError: null }
@@ -184,7 +184,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         });
         acceptedCount += 1;
         const sentAt = new Date().toISOString();
-        await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
           ...current,
           contacts: current.contacts.map((contact) => contact.salesforceContactId === savedContact.salesforceContactId
             ? { ...contact, email: currentContact.email, emailSendStatus: "ACCEPTED", emailSentAt: sentAt, emailSendError: null }
@@ -205,7 +205,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         if (ambiguous) unknownCount += 1;
         else failedCount += 1;
         const message = error instanceof Error ? error.message : "Power Automate or Outlook rejected the message.";
-        await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+        await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
           ...current,
           contacts: current.contacts.map((contact) => contact.salesforceContactId === savedContact.salesforceContactId
             ? { ...contact, emailSendStatus: status, emailSendError: message.slice(0, 800) }
@@ -223,7 +223,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
     }
 
-    const updated = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => {
+    const updated = await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => {
       const outstanding = current.contacts.some((contact) =>
         (contact.emailSendStatus ?? "NOT_SENT") === "NOT_SENT"
         || contact.emailSendStatus === "FAILED"
@@ -267,7 +267,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       error: message,
     });
     if (claim?.campaign) {
-      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.user.salesforceUserId, (current) => ({
+      await updateLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
         ...current,
         emailSendStatus: "PARTIAL",
         emailSendStartedAt: null,
