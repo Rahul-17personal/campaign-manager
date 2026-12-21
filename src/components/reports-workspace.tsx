@@ -170,13 +170,13 @@ export function ReportsWorkspace({ username }: { username: string }) {
     const headers = [
       "Campaign", "Source", "Channel", "Team", "Owner", "Created by", "Creator username", "Created at", "Recipients", "Salesforce contacts", "Salesforce leads", "Salesforce responses", "Salesforce number sent",
       "Email accepted (current status)", "Email failed", "Email skipped", "Email uncertain",
-      "Calls completed", "Calls failed", "Salesforce sync status",
+      "Calls completed", "Calls failed", "Campaign status", "Campaign end date", "Salesforce sync status",
       "Cadence status", "Cadence run count", "Cadence max runs", "Next cadence run",
     ];
     const rows = visibleCampaigns.map((campaign) => [
       campaign.name, campaign.source, campaign.channel, campaign.team, campaign.ownerName, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount, campaign.salesforceMetrics.contacts, campaign.salesforceMetrics.leads, campaign.salesforceMetrics.responses, campaign.salesforceMetrics.numberSent,
       campaign.email.accepted, campaign.email.failed, campaign.email.skipped, campaign.email.uncertain,
-      campaign.calling.completed, campaign.calling.failed, campaign.salesforceSyncStatus,
+      campaign.calling.completed, campaign.calling.failed, campaign.salesforceMetrics.status ?? "", campaign.salesforceMetrics.endDate ?? "", campaign.salesforceSyncStatus,
       campaign.cadence?.status ?? "", campaign.cadence?.runCount ?? "", campaign.cadence?.maxRuns ?? "",
       campaign.cadence?.nextRunAt ?? "",
     ]);
@@ -223,7 +223,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
   async function deleteCampaign(campaign: ReportCampaign) {
     const remoteDelete = campaign.source === "SALESFORCE" || Boolean(campaign.salesforceCampaignId);
     const confirmation = remoteDelete
-      ? "Delete \"" + campaign.name + "\" from Salesforce and Campaign Manager? Salesforce may also remove related campaign activities, tasks and attachments. This cannot be undone from Campaign Manager."
+      ? "Delete \"" + campaign.name + "\" from Salesforce and Campaign Manager? Salesforce may also remove related campaign events, tasks and attachments. Continue only if you are sure."
       : "Delete the unsynced campaign \"" + campaign.name + "\" from Campaign Manager? There is no linked Salesforce Campaign record.";
     if (!window.confirm(confirmation)) return;
 
@@ -486,8 +486,8 @@ export function ReportsWorkspace({ username }: { username: string }) {
                               <button
                                 type="button"
                                 className="reports-delete-button"
-                                disabled={busyCampaignId === campaign.id || (remoteDelete && !data.actions.canDeleteFromSalesforce)}
-                                title={remoteDelete && !data.actions.canDeleteFromSalesforce ? "Salesforce Campaign Delete permission and Marketing User access are required." : "Delete campaign"}
+                                disabled={busyCampaignId === campaign.id || ((campaign.source === "SALESFORCE" || Boolean(campaign.salesforceCampaignId)) && !data.actions.canDeleteFromSalesforce)}
+                                title={(campaign.source === "SALESFORCE" || Boolean(campaign.salesforceCampaignId)) && !data.actions.canDeleteFromSalesforce ? "Salesforce Campaign Delete permission and Marketing User access are required." : "Delete campaign"}
                                 onClick={() => void deleteCampaign(campaign)}
                               >
                                 <Trash2 size={13} /> Delete
