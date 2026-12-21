@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bold, CheckCircle2, Eye, Image as ImageIcon, Italic, Link2, List, ListOrdered,
-  Mail, Paperclip, RefreshCw, Send, Sparkles, Underline as UnderlineIcon, UserRound, X,
+  CalendarClock, Mail, Paperclip, RefreshCw, Repeat2, Send, Sparkles, Underline as UnderlineIcon, UserRound, X,
 } from "lucide-react";
 import { personalizeEmailText, sanitizeEmailHtml } from "@/lib/email/content";
 
@@ -102,6 +102,18 @@ export function EmailComposerDialog({
   const [notice, setNotice] = useState("");
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
   const [checkingSender, setCheckingSender] = useState(false);
+  const [cadenceOpen, setCadenceOpen] = useState(false);
+  const [savingCadence, setSavingCadence] = useState(false);
+  const [cadenceFrequency, setCadenceFrequency] = useState<"DAILY" | "WEEKLY">("WEEKLY");
+  const [cadenceInterval, setCadenceInterval] = useState(1);
+  const [cadenceDays, setCadenceDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [cadenceTime, setCadenceTime] = useState("09:00");
+  const [cadenceStartDate, setCadenceStartDate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  });
+  const [cadenceMaxRuns, setCadenceMaxRuns] = useState(3);
+  const cadenceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata";
 
   const refreshData = useCallback(async () => {
     const response = await fetch("/api/campaigns/" + encodeURIComponent(campaignId) + "/email", { cache: "no-store" });
@@ -283,10 +295,59 @@ export function EmailComposerDialog({
     }
   }
 
+  function toggleCadenceDay(day: number) {
+    setCadenceDays((previous) => previous.includes(day)
+      ? previous.filter((value) => value !== day)
+      : [...previous, day].sort((a, b) => a - b));
+  }
+
+  async function scheduleCampaignCadence() {
+    if (!data || !canSchedule) return;
+    setSavingCadence(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/campaigns/" + encodeURIComponent(campaignId) + "/cadence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          frequency: cadenceFrequency,
+          interval: cadenceInterval,
+          daysOfWeek: cadenceFrequency === "WEEKLY" ? cadenceDays : [],
+          sendTime: cadenceTime,
+          timeZone: cadenceTimeZone,
+          startDate: cadenceStartDate,
+          maxRuns: cadenceMaxRuns,
+          subject,
+          html,
+          cc: parseAddressList(ccText),
+          bcc: parseAddressList(bccText),
+          attachments,
+        }),
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Email cadence could not be saved.");
+      setNotice(result.message || "Email cadence scheduled.");
+      setCadenceOpen(false);
+      onSent();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Email cadence could not be saved.");
+    } finally {
+      setSavingCadence(false);
+    }
+  }
+
   const hasPowerAutomate = Boolean(data?.sender.connected);
   const ccInvalid = parseAddressList(ccText).some((address) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
   const bccInvalid = parseAddressList(bccText).some((address) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address));
   const totalBytes = attachments.reduce((sum, attachment) => sum + attachment.size, 0);
+  const canSchedule = Boolean(
+    hasPowerAutomate && data && subject.trim() && sanitizeEmailHtml(html)
+    && !ccInvalid && !bccInvalid && !savingCadence && !loading && totalBytes <= 2_800_000
+    && (cadenceFrequency !== "WEEKLY" || cadenceDays.length > 0),
+  );
   const canSend = Boolean(
     hasPowerAutomate && data && subject.trim() && sanitizeEmailHtml(html)
     && sendableRecipients.length > 0 && !ccInvalid && !bccInvalid && !sending && !loading
@@ -488,6 +549,53 @@ export function EmailComposerDialog({
           </div>
         )}
 
+        {cadenceOpen && (
+          <section className="email-cadence-setup">
+            <div className="email-cadence-setup-heading">
+              <div><CalendarClock size={16} /><strong>Schedule automatic follow-ups</strong></div>
+              <button className="icon-button" type="button" onClick={() => setCadenceOpen(false)} disabled={savingCadence} aria-label="Close cadence settings"><X size={15} /></button>
+            </div>
+            <p className="email-cadence-explainer">Campaign Manager will resend this same subject and email body to every saved Contact who passes the live Salesforce email-eligibility check at each scheduled run. It does not currently detect replies or stop after a response.</p>
+            <div className="email-cadence-fields">
+              <label>Frequency
+                <select value={cadenceFrequency} onChange={(event) => setCadenceFrequency(event.target.value as "DAILY" | "WEEKLY")}>
+                  <option value="DAILY">Daily</option>
+                  <option value="WEEKLY">Weekly</option>
+                </select>
+              </label>
+              <label>Repeat every
+                <span className="email-cadence-interval"><input type="number" min={1} max={30} value={cadenceInterval} onChange={(event) => setCadenceInterval(Math.min(30, Math.max(1, Number(event.target.value) || 1)))} /><span>{cadenceFrequency === "DAILY" ? "day(s)" : "week(s)"}</span></span>
+              </label>
+              <label>Start date
+                <input type="date" value={cadenceStartDate} onChange={(event) => setCadenceStartDate(event.target.value)} />
+              </label>
+              <label>Send time
+                <input type="time" value={cadenceTime} onChange={(event) => setCadenceTime(event.target.value)} />
+              </label>
+              <label>Number of sends
+                <input type="number" min={1} max={30} value={cadenceMaxRuns} onChange={(event) => setCadenceMaxRuns(Math.min(30, Math.max(1, Number(event.target.value) || 1)))} />
+              </label>
+            </div>
+            {cadenceFrequency === "WEEKLY" && (
+              <div className="email-cadence-weekdays">
+                <strong>Send on</strong>
+                <div>{[{ label: "Mon", day: 1 }, { label: "Tue", day: 2 }, { label: "Wed", day: 3 }, { label: "Thu", day: 4 }, { label: "Fri", day: 5 }, { label: "Sat", day: 6 }, { label: "Sun", day: 0 }].map(({ label, day }) => (
+                  <button key={day} type="button" className={cadenceDays.includes(day) ? "active" : ""} aria-pressed={cadenceDays.includes(day)} onClick={() => toggleCadenceDay(day)}>{label}</button>
+                ))}</div>
+              </div>
+            )}
+            <div className="email-cadence-timezone"><Clock3 size={13} /> Time zone: <strong>{cadenceTimeZone}</strong></div>
+            <div className="email-cadence-setup-actions">
+              <span>Maximum {cadenceMaxRuns} scheduled send(s) · Up to 50 saved Contacts per run</span>
+              <button className="secondary-button" type="button" onClick={() => setCadenceOpen(false)} disabled={savingCadence}>Cancel</button>
+              <button className="primary-button" type="button" onClick={() => void scheduleCampaignCadence()} disabled={!canSchedule}>
+                {savingCadence ? <RefreshCw size={14} className="spin" /> : <Repeat2 size={14} />}
+                {savingCadence ? "Saving cadence..." : "Save cadence"}
+              </button>
+            </div>
+          </section>
+        )}
+
         <footer className="email-composer-footer">
           <div className="email-composer-footnote">
             <span>{sendableRecipients.length} individual email(s) ready · {acceptedCount} already accepted</span>
@@ -495,7 +603,12 @@ export function EmailComposerDialog({
           </div>
           <div className="email-composer-footer-actions">
             <button className="secondary-button" type="button" onClick={onClose} disabled={sending}>Close</button>
-            {!confirmSend ? (
+            {!confirmSend && !cadenceOpen && (
+              <button className="secondary-button email-cadence-open" type="button" onClick={() => setCadenceOpen(true)} disabled={!hasPowerAutomate || sending || loading}>
+                <CalendarClock size={14} /> Schedule cadence
+              </button>
+            )}
+            {!confirmSend && !cadenceOpen ? (
               <button className="primary-button email-send-button" type="button" onClick={() => setConfirmSend(true)} disabled={!canSend}>
                 <Send size={14} /> Send {sendableRecipients.length} personalized email(s)
               </button>
