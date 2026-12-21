@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiUser } from "@/lib/auth/api-user";
+import { apiCampaignUser } from "@/lib/auth/api-user";
 import { listLocalCampaigns } from "@/lib/campaigns/storage";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { soqlIn } from "@/lib/salesforce/field-map";
@@ -14,33 +14,40 @@ type ReportRange = (typeof allowedRanges)[number];
 function count<T>(items: T[], predicate: (item: T) => boolean) {
   return items.filter(predicate).length;
 }
+function textField(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
 
 export async function GET(request: NextRequest) {
-  const auth = await apiUser(request, "manager-reports");
-  if (auth.response || !auth.user) return auth.response;
+  const auth = await apiCampaignUser(request, "manager-reports");
+  if (auth.response || !auth.user || !auth.access) {
+    return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
 
   const requestedRange = request.nextUrl.searchParams.get("range") ?? "30d";
   if (!allowedRanges.includes(requestedRange as ReportRange)) {
     return NextResponse.json({ error: "Range must be 7d, 30d, 90d or all." }, { status: 400 });
   }
   const range = requestedRange as ReportRange;
+  const requestedTeam = request.nextUrl.searchParams.get("team")?.trim() ?? "";
+  const requestedOwner = request.nextUrl.searchParams.get("owner")?.trim() ?? "";
   const generatedAt = new Date();
   const cutoff = range === "all"
     ? null
     : new Date(generatedAt.getTime() - Number(range.slice(0, -1)) * 24 * 60 * 60 * 1000);
 
   try {
-    const stored = await listLocalCampaigns(auth.user.salesforceOrgId, auth.user.salesforceUserId);
+    // Campaign storage rechecks org and owner scope before returning any rows.
+    const stored = await listLocalCampaigns(auth.user.salesforceOrgId, auth.access.visibility);
     const selected = stored.filter((campaign) => !cutoff || Date.parse(campaign.createdAt) >= cutoff.getTime());
-
-    // Resolve the stored Salesforce campaign owner/creator ID to a display name.
-    // The local campaign owner is the authenticated Salesforce user who created it.
     const creatorIds = [...new Set(selected.map((campaign) => campaign.ownerSalesforceUserId).filter(Boolean))];
-    const creatorNames = new Map<string, { name: string; username: string | null }>();
+    const creatorNames = new Map<string, { name: string; username: string | null; roleName: string | null }>();
+
     if (auth.user.salesforceUsername) {
       creatorNames.set(auth.user.salesforceUserId, {
         name: auth.user.salesforceUsername,
         username: auth.user.salesforceUsername,
+        roleName: auth.access.roleName,
       });
     }
 
@@ -50,27 +57,28 @@ export async function GET(request: NextRequest) {
         for (let offset = 0; offset < creatorIds.length; offset += 100) {
           const batch = creatorIds.slice(offset, offset + 100);
           const users = await salesforce.queryAllPages<SfRecord>(
-            "SELECT Id, Name, Username FROM User WHERE Id IN " + soqlIn(batch),
+            "SELECT Id, Name, Username, UserRole.Name FROM User WHERE Id IN " + soqlIn(batch),
             batch.length,
           );
           for (const user of users) {
-            const id = user.Id;
-            const name = typeof user.Name === "string" ? user.Name : "";
-            const username = typeof user.Username === "string" ? user.Username : null;
+            const id = textField(user.Id);
+            const name = textField(user.Name);
+            const username = textField(user.Username);
+            const relatedRole = user.UserRole && typeof user.UserRole === "object" ? user.UserRole as SfRecord : null;
+            const roleName = relatedRole ? textField(relatedRole.Name) : null;
             if (id && (name || username)) {
-              creatorNames.set(id, { name: name || username || "Salesforce user", username });
+              creatorNames.set(id, { name: name || username || "Salesforce user", username, roleName });
             }
           }
         }
       } catch (error) {
-        // Keep the report available if the connected Salesforce user cannot query User.
-        log("warn", "Campaign creator names could not be resolved from Salesforce", {
+        log("warn", "Campaign owner metadata could not be resolved from Salesforce", {
           error: error instanceof Error ? error.message : "Salesforce User lookup failed.",
         });
       }
     }
 
-    const campaigns = selected.map((campaign) => {
+    const scopedCampaigns = selected.map((campaign) => {
       const creator = creatorNames.get(campaign.ownerSalesforceUserId);
       const isEmail = (campaign.channel ?? "EMAIL") === "EMAIL";
       const contacts = campaign.contacts;
@@ -79,10 +87,11 @@ export async function GET(request: NextRequest) {
         id: campaign.id,
         name: campaign.name,
         channel: campaign.channel ?? "EMAIL",
-        team: campaign.team || "Unassigned",
+        ownerSalesforceUserId: campaign.ownerSalesforceUserId,
+        team: creator?.roleName ?? campaign.team ?? "Unassigned",
         createdBy: creator?.name ?? (campaign.ownerSalesforceUserId === auth.user.salesforceUserId
           ? auth.user.salesforceUsername ?? "Current Salesforce user"
-          : "Unknown Salesforce user"),
+          : "Salesforce user"),
         createdByUsername: creator?.username ?? null,
         campaignType: campaign.campaignType,
         createdAt: campaign.createdAt,
@@ -120,6 +129,16 @@ export async function GET(request: NextRequest) {
       };
     });
 
+    const teams = [...new Set(scopedCampaigns.map((campaign) => campaign.team))].sort((a, b) => a.localeCompare(b));
+    const owners = [...new Map(scopedCampaigns.map((campaign) => [campaign.ownerSalesforceUserId, {
+      id: campaign.ownerSalesforceUserId, name: campaign.createdBy, team: campaign.team,
+    }])).values()].sort((a, b) => a.name.localeCompare(b.name));
+
+    // Requested filters can only reduce the already-authorized campaign set.
+    const campaigns = scopedCampaigns.filter((campaign) =>
+      (!requestedTeam || campaign.team === requestedTeam)
+      && (!requestedOwner || campaign.ownerSalesforceUserId === requestedOwner),
+    );
     const emailCampaigns = campaigns.filter((campaign) => campaign.channel === "EMAIL");
     const callingCampaigns = campaigns.filter((campaign) => campaign.channel === "CALL");
     const email = {
@@ -138,15 +157,10 @@ export async function GET(request: NextRequest) {
       inProgress: callingCampaigns.reduce((sum, campaign) => sum + campaign.calling.inProgress, 0),
       notStarted: callingCampaigns.reduce((sum, campaign) => sum + campaign.calling.notStarted, 0),
     };
-
     const teamMap = new Map<string, { team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number }>();
     for (const campaign of campaigns) {
       const current = teamMap.get(campaign.team) ?? {
-        team: campaign.team,
-        campaigns: 0,
-        contacts: 0,
-        emailCampaigns: 0,
-        callingCampaigns: 0,
+        team: campaign.team, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0,
       };
       current.campaigns += 1;
       current.contacts += campaign.contactCount;
@@ -155,11 +169,25 @@ export async function GET(request: NextRequest) {
       teamMap.set(campaign.team, current);
     }
 
+    const scope = auth.access;
+    const scopeLabel = scope.level === "ADMIN"
+      ? "Entire Salesforce organisation"
+      : scope.level === "MANAGER"
+        ? "Your Salesforce role and subordinate roles"
+        : "Your own campaigns";
+
     return NextResponse.json({
       generatedAt: generatedAt.toISOString(),
       range,
+      appliedFilters: { team: requestedTeam, owner: requestedOwner },
+      filters: { teams, owners },
       scope: {
-        ownerScoped: true,
+        level: scope.level,
+        label: scopeLabel,
+        roleName: scope.roleName,
+        visibleOwnerCount: scope.visibleOwnerCount,
+        allOrg: Boolean(scope.visibility.allOrg),
+        warning: scope.warning ?? null,
       },
       summary: {
         campaignCount: campaigns.length,
@@ -181,9 +209,13 @@ export async function GET(request: NextRequest) {
       dataNotes: [
         "Campaigns are filtered by campaign creation date for the selected period.",
         "Contact totals count campaign memberships; the same Contact can appear in more than one campaign.",
-        "Email accepted/failed/skipped figures are the current saved recipient statuses, not a historical count of every send attempt.",
+        "Email accepted/failed/skipped figures are current recipient statuses, not historical send-attempt counts.",
         "Accepted means the Power Automate/Outlook connector accepted the send action; it does not confirm inbox delivery.",
-        "Reports are scoped to the signed-in Salesforce user and org. They do not yet aggregate campaigns owned by other users.",
+        scope.level === "ADMIN"
+          ? "Reports include Campaign Manager campaigns across the connected Salesforce organisation."
+          : scope.level === "MANAGER"
+            ? "Reports include campaigns owned by users in the signed-in user's Salesforce role and subordinate roles."
+            : "Reports include campaigns owned by the signed-in Salesforce user.",
       ],
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
