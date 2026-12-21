@@ -235,6 +235,10 @@ export async function runDueCampaignCadences() {
     const now = new Date().toISOString();
     const dueCampaigns = await listDueLocalCampaigns(now);
     for (const dueCampaign of dueCampaigns) {
+      // In local memory-auth mode, wait for the campaign owner to sign in after
+      // a server restart rather than marking a healthy schedule as failed.
+      const owner = await getSalesforceUserBySalesforceUserId(dueCampaign.ownerSalesforceUserId);
+      if (!owner || owner.salesforceOrgId !== dueCampaign.ownerSalesforceOrgId) continue;
       const claimed = await claimDueLocalCampaignCadence(dueCampaign.id, new Date().toISOString());
       if (claimed) await executeCadenceRun(claimed);
     }
