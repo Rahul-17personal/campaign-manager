@@ -46,6 +46,40 @@ export type LocalOrumCallEvent = {
   error: string | null;
 };
 
+export type LocalCampaignCadence = {
+  id: string;
+  status: "ACTIVE" | "PAUSED" | "RUNNING" | "COMPLETED" | "CANCELLED" | "FAILED";
+  frequency: "DAILY" | "WEEKLY";
+  interval: number;
+  daysOfWeek: number[];
+  sendTime: string;
+  timeZone: string;
+  startDate: string;
+  maxRuns: number;
+  runCount: number;
+  nextRunAt: string | null;
+  lastRunStartedAt: string | null;
+  lastRunAt: string | null;
+  lastRunStatus: "COMPLETED" | "PARTIAL" | "FAILED" | null;
+  lastRunSummary: {
+    attemptedCount: number;
+    acceptedCount: number;
+    failedCount: number;
+    skippedCount: number;
+    unknownCount: number;
+  } | null;
+  lastRunError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  email: {
+    subject: string;
+    html: string;
+    cc: string[];
+    bcc: string[];
+    attachments: Array<{ name: string; contentType: string; contentBytes: string }>;
+  };
+};
+
 export type LocalCampaign = {
   id: string;
   channel: "EMAIL" | "CALL";
@@ -76,6 +110,7 @@ export type LocalCampaign = {
   updatedAt: string;
   contacts: LocalCampaignContact[];
   orumCallEvents?: LocalOrumCallEvent[];
+  emailCadence?: LocalCampaignCadence | null;
 };
 
 type LocalAuditEvent = {
@@ -119,6 +154,7 @@ async function readStore(): Promise<LocalCampaignStore> {
     // Backfill fields for campaign JSON files created before the email workflow.
     for (const campaign of store.campaigns) {
       campaign.orumCallEvents ??= [];
+      campaign.emailCadence ??= null;
       campaign.channel ??= "EMAIL";
       campaign.emailSendStatus ??= "NOT_STARTED";
       campaign.emailSendStartedAt ??= null;
@@ -403,5 +439,53 @@ export async function recordLocalCampaignSyncAudit(
       metadata,
     });
     await writeStore(store);
+  });
+}
+
+
+/** Returns due schedules for the in-process Node.js cadence worker. */
+export async function listDueLocalCampaigns(nowIso: string): Promise<LocalCampaign[]> {
+  return serialize(async () => {
+    const store = await readStore();
+    return store.campaigns.filter((campaign) => {
+      const cadence = campaign.emailCadence;
+      return (campaign.channel ?? "EMAIL") === "EMAIL"
+        && cadence?.status === "ACTIVE"
+        && Boolean(cadence.nextRunAt)
+        && Date.parse(cadence.nextRunAt as string) <= Date.parse(nowIso);
+    });
+  });
+}
+
+/** Atomically claims one due cadence so overlapping timer ticks cannot send it twice. */
+export async function claimDueLocalCampaignCadence(
+  campaignId: string,
+  nowIso: string,
+): Promise<LocalCampaign | null> {
+  return serialize(async () => {
+    const store = await readStore();
+    const campaign = store.campaigns.find((item) => item.id === campaignId);
+    const cadence = campaign?.emailCadence;
+    if (!campaign || !cadence || cadence.status !== "ACTIVE" || !cadence.nextRunAt
+      || Date.parse(cadence.nextRunAt) > Date.parse(nowIso)) return null;
+
+    campaign.emailCadence = {
+      ...cadence,
+      status: "RUNNING",
+      lastRunStartedAt: nowIso,
+      lastRunError: null,
+      updatedAt: nowIso,
+    };
+    campaign.updatedAt = nowIso;
+    store.auditEvents.push({
+      id: randomUUID(),
+      ownerSalesforceUserId: campaign.ownerSalesforceUserId,
+      campaignId: campaign.id,
+      action: "CAMPAIGN_CADENCE_RUN_STARTED",
+      createdAt: nowIso,
+      metadata: { cadenceId: cadence.id, runNumber: cadence.runCount + 1 },
+    });
+    await writeStore(store);
+    return campaign;
   });
 }
