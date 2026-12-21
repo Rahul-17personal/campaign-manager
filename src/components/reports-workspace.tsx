@@ -436,7 +436,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
-                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>CAMPAIGN STATUS</th><th>CADENCE</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
+                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>CAMPAIGN STATUS</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
                     <tbody>
                       {visibleCampaigns.map((campaign) => (
                         <tr key={campaign.id}>
@@ -485,6 +485,9 @@ export function ReportsWorkspace({ username }: { username: string }) {
                             {campaign.salesforceMetrics.endDate && <small className="reports-end-date">End date · {campaign.salesforceMetrics.endDate}</small>}
                             {busyCampaignId === campaign.id && <small className="reports-action-progress">Saving…</small>}
                           </td>
+                          <td>{campaign.source === "SALESFORCE"
+                            ? <span className="reports-status completed">In Salesforce</span>
+                            : <span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span>}</td>
                           <td>{campaign.cadence ? <span className={"reports-status " + campaign.cadence.status.toLowerCase()}>{statusText(campaign.cadence.status)}</span> : <span className="reports-muted">—</span>}</td>
                           <td>{new Date(campaign.createdAt).toLocaleDateString()}</td>
                           <td>
@@ -502,7 +505,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                           </td>
                         </tr>
                       ))}
-                      {!visibleCampaigns.length && <tr><td colSpan={10} className="reports-no-results">No campaigns match this search.</td></tr>}
+                      {!visibleCampaigns.length && <tr><td colSpan={11} className="reports-no-results">No campaigns match this search.</td></tr>}
                     </tbody>
                   </table>
                 </div>
