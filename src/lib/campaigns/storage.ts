@@ -389,6 +389,9 @@ export async function claimLocalCampaignEmailSend(
     );
     if (!campaign) return { campaign: null, conflict: false };
 
+    if (campaign.emailCadence?.status === "RUNNING") {
+      return { campaign: null, conflict: true };
+    }
     const previousStart = campaign.emailSendStartedAt ? Date.parse(campaign.emailSendStartedAt) : 0;
     if (campaign.emailSendStatus === "IN_PROGRESS" && previousStart > Date.now() - 15 * 60 * 1000) {
       return { campaign: null, conflict: true };
@@ -450,6 +453,7 @@ export async function listDueLocalCampaigns(nowIso: string): Promise<LocalCampai
     return store.campaigns.filter((campaign) => {
       const cadence = campaign.emailCadence;
       return (campaign.channel ?? "EMAIL") === "EMAIL"
+        && campaign.emailSendStatus !== "IN_PROGRESS"
         && cadence?.status === "ACTIVE"
         && Boolean(cadence.nextRunAt)
         && Date.parse(cadence.nextRunAt as string) <= Date.parse(nowIso);
@@ -466,7 +470,8 @@ export async function claimDueLocalCampaignCadence(
     const store = await readStore();
     const campaign = store.campaigns.find((item) => item.id === campaignId);
     const cadence = campaign?.emailCadence;
-    if (!campaign || !cadence || cadence.status !== "ACTIVE" || !cadence.nextRunAt
+    if (!campaign || campaign.emailSendStatus === "IN_PROGRESS" || !cadence
+      || cadence.status !== "ACTIVE" || !cadence.nextRunAt
       || Date.parse(cadence.nextRunAt) > Date.parse(nowIso)) return null;
 
     campaign.emailCadence = {
