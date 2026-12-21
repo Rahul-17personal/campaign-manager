@@ -7,6 +7,7 @@ import {
   claimLocalOrumCallEvent,
   completeLocalOrumCallEvent,
   createLocalCampaign,
+  getLocalCampaign,
   listLocalCampaigns,
   updateLocalCampaign,
 } from "../storage";
@@ -93,6 +94,29 @@ describe("local campaign storage", () => {
 
     expect(ownCampaigns.map((campaign) => campaign.id)).toEqual([created.id]);
     expect(otherUserCampaigns).toEqual([]);
+  });
+
+  it("applies Salesforce hierarchy and administrator scopes without crossing org boundaries", async () => {
+    const own = await createLocalCampaign(campaignInput("005000000000001"));
+    const subordinate = await createLocalCampaign(campaignInput("005000000000002"));
+    const otherOrg = await createLocalCampaign({
+      ...campaignInput("005000000000003"),
+      ownerSalesforceOrgId: "00D000000000002",
+    });
+
+    const managerScope = { ownerSalesforceUserIds: ["005000000000001", "005000000000002"] };
+    const managerCampaigns = await listLocalCampaigns("00D000000000001", managerScope);
+    expect(new Set(managerCampaigns.map((campaign) => campaign.id))).toEqual(new Set([own.id, subordinate.id]));
+
+    const adminCampaigns = await listLocalCampaigns("00D000000000001", {
+      ownerSalesforceUserIds: ["005000000000001"],
+      allOrg: true,
+    });
+    expect(new Set(adminCampaigns.map((campaign) => campaign.id))).toEqual(new Set([own.id, subordinate.id]));
+    expect(await getLocalCampaign(otherOrg.id, "00D000000000001", {
+      ownerSalesforceUserIds: ["005000000000001"],
+      allOrg: true,
+    })).toBeNull();
   });
 
   it("allows only one concurrent Salesforce sync claim", async () => {
