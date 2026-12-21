@@ -60,7 +60,9 @@ type ReportsData = {
   range: RangeKey;
   actions: {
     canUpdateStatus: boolean;
+    canCreateStatus: boolean;
     canSetEndDate: boolean;
+    canCreateEndDate: boolean;
     statusOptions: string[];
     canDeleteFromSalesforce: boolean;
     isCampaignManagerAdmin: boolean;
@@ -451,7 +453,9 @@ export function ReportsWorkspace({ username }: { username: string }) {
                               ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
                               : <><strong>{number(campaign.calling.completed)} completed</strong><small>{number(campaign.calling.failed)} failed · {number(campaign.calling.queued)} queued</small></>}</td>
                           <td>
-                            {data.actions.canUpdateStatus ? (
+                            {(campaign.source === "CAMPAIGN_MANAGER" && !campaign.salesforceCampaignId
+                              ? data.actions.canCreateStatus
+                              : data.actions.canUpdateStatus) ? (
                               <select
                                 className="reports-status-select"
                                 aria-label={"Change status for " + campaign.name}
@@ -472,7 +476,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                                   <option value={campaign.salesforceMetrics.status}>{campaign.salesforceMetrics.status}</option>
                                 )}
                                 {data.actions.statusOptions.map((status) => (
-                                  <option key={status} value={status} disabled={status === "Completed" && !data.actions.canSetEndDate}>{status}</option>
+                                  <option key={status} value={status} disabled={status === "Completed" && !(campaign.source === "CAMPAIGN_MANAGER" && !campaign.salesforceCampaignId ? data.actions.canCreateEndDate : data.actions.canSetEndDate)}>{status}</option>
                                 ))}
                               </select>
                             ) : (
