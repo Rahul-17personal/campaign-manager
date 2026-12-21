@@ -1513,3 +1513,53 @@
 .campaign-detail-error{flex-direction:column}
 @media(max-width:900px){.campaign-detail-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.campaign-detail-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.campaign-detail-heading{flex-direction:column}.campaign-detail-heading h1{font-size:21px}.campaign-detail-toolbar{align-items:stretch;flex-direction:column}.campaign-detail-toolbar label{max-width:none}.campaign-detail-info-grid{grid-template-columns:1fr 1fr}.campaign-detail-stats{gap:8px}.campaign-detail-stats article{padding:12px}.campaign-detail-stats article strong{font-size:20px}}
+
+
+/* Automatic email cadence */
+.email-cadence-open{display:inline-flex;align-items:center;gap:7px;min-height:37px;padding:0 12px;font-size:10px;font-weight:800}
+.email-cadence-setup{display:grid;gap:12px;flex:0 0 auto;max-height:42vh;overflow:auto;margin:0 18px 12px;padding:14px 16px;border:1px solid #dce5f5;border-radius:10px;background:#f8faff}
+.email-cadence-setup-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.email-cadence-setup-heading>div{display:flex;align-items:center;gap:8px;color:#3459b0;font-size:11px}
+.email-cadence-explainer{margin:0;color:#687a94;font-size:9px;line-height:1.6}
+.email-cadence-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.email-cadence-fields>label{display:grid;gap:5px;color:#75849a;font-size:9px;font-weight:750}
+.email-cadence-fields input,.email-cadence-fields select{width:100%;height:34px;padding:0 9px;border:1px solid #dfe6f1;border-radius:7px;background:#fff;color:#34465f;font-size:10px;outline:none}
+.email-cadence-fields input:focus,.email-cadence-fields select:focus{border-color:#8da8ed;box-shadow:0 0 0 2px rgba(49,94,234,.08)}
+.email-cadence-interval{display:flex;align-items:center;gap:8px}
+.email-cadence-interval input{max-width:74px}
+.email-cadence-interval>span{color:#8793a6;font-size:9px}
+.email-cadence-weekdays{display:grid;gap:7px}
+.email-cadence-weekdays>strong{color:#718097;font-size:9px}
+.email-cadence-weekdays>div{display:flex;gap:6px;flex-wrap:wrap}
+.email-cadence-weekdays button{min-width:43px;height:29px;padding:0 8px;border:1px solid #dfe6f1;border-radius:7px;background:#fff;color:#6f7e94;font-size:9px;font-weight:750;cursor:pointer}
+.email-cadence-weekdays button.active{border-color:#c6d4ff;background:#eaf0ff;color:#315bd0}
+.email-cadence-timezone{display:flex;align-items:center;gap:6px;color:#8996a8;font-size:8px}
+.email-cadence-timezone strong{color:#566985;font-size:8px}
+.email-cadence-setup-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:9px;border-top:1px solid #e8edf5}
+.email-cadence-setup-actions>span{flex:1;color:#8b97a8;font-size:8px}
+.email-cadence-setup-actions .primary-button,.email-cadence-setup-actions .secondary-button{min-height:32px;padding:0 10px;font-size:9px}
+.saved-campaign-cadence{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:10px;padding:9px 10px;border:1px solid #e3eaf5;border-radius:8px;background:#fafcff}
+.saved-campaign-cadence-info{display:grid;gap:4px;min-width:0}
+.saved-campaign-cadence-info>small{color:#8794a7;font-size:8px;line-height:1.45;overflow-wrap:anywhere}
+.saved-campaign-cadence-state{display:inline-flex;align-items:center;gap:5px;width:max-content;color:#60728e;font-size:8px;font-weight:850;text-transform:capitalize}
+.saved-campaign-cadence-state.active{color:#28764d}
+.saved-campaign-cadence-state.paused{color:#936a2d}
+.saved-campaign-cadence-state.failed{color:#a34e43}
+.saved-campaign-cadence-state.completed{color:#315bd0}
+.saved-campaign-cadence-state.cancelled{color:#8491a4}
+.saved-campaign-cadence-error{color:#a34e43!important}
+.saved-campaign-cadence-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+.saved-campaign-cadence-actions .secondary-button{display:inline-flex;align-items:center;gap:5px;min-height:27px;padding:0 8px;font-size:8px}
+.saved-campaign-cadence-actions .cadence-cancel-button{border-color:#ecd9d6;color:#9b5a51}
+@media(max-width:700px){
+  .email-cadence-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .email-cadence-setup{max-height:48vh;margin:0 10px 10px;padding:12px}
+  .email-cadence-setup-actions{justify-content:flex-start}
+  .email-cadence-setup-actions>span{flex-basis:100%}
+  .saved-campaign-cadence{flex-direction:column}
+  .saved-campaign-cadence-actions{justify-content:flex-start}
+}
+@media(max-width:480px){
+  .email-cadence-fields{grid-template-columns:1fr}
+  .email-cadence-setup-actions .primary-button{flex:1}
+}
