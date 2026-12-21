@@ -2,11 +2,11 @@
 
 ## Access levels
 
-Campaign Manager derives data visibility from the Salesforce identity used for the current login. The application does not trust a role, team, owner ID, or administrator flag sent by the browser.
+Campaign Manager derives data visibility from the Salesforce identity used for the current login. The application does not trust a role, team, owner ID, or administrator flag sent by the browser. It resolves the current authenticated Salesforce User and checks their Salesforce Profile name and/or active Campaign Manager administrator Permission Set assignment.
 
 | Effective level | How it is determined | Campaign visibility |
 |---|---|---|
-| System administrator | Active assignment of the exact `Campaign_Manager_Admin` Permission Set | All Campaign Manager campaigns in the same Salesforce org |
+| System administrator | Salesforce Profile named `System Administrator`, `Super Admin` or `Super Administrator`, or an active assignment of the exact `Campaign_Manager_Admin` Permission Set | All Campaign Manager campaigns in the same Salesforce org |
 | Manager | Current user's `UserRole` plus all descendant roles in the Salesforce `UserRole.ParentRoleId` tree | Campaigns owned by the signed-in user and users in descendant roles |
 | Standard user | Default, or when hierarchy cannot be verified | Campaigns owned by the signed-in user only |
 
@@ -18,7 +18,7 @@ Create and assign the following Permission Sets in Salesforce Setup → Permissi
 
 ### 1. Campaign_Manager_Admin
 
-The Permission Set **API Name must be exactly** `Campaign_Manager_Admin`. Assign it only to approved Campaign Manager system administrators.
+The Permission Set **API Name must be exactly** `Campaign_Manager_Admin`. Assign it to approved Campaign Manager administrators who do not already use a trusted Salesforce administrator profile. Salesforce profiles named `System Administrator`, `Super Admin`, or `Super Administrator` are also recognised as Campaign Manager administrators.
 
 Required system permissions:
 
@@ -62,7 +62,7 @@ For an unsynced Campaign Manager draft, the selected status and end date are sav
 
 ### Delete access
 
-Only users with the active `Campaign_Manager_Admin` Permission Set see the delete action.
+Only users recognised as Campaign Manager administrators see the delete action: Salesforce profiles named `System Administrator`, `Super Admin`, or `Super Administrator`, or users with the active `Campaign_Manager_Admin` Permission Set.
 
 For deletion of synced and Salesforce-native campaigns, the administrator's Salesforce user also needs:
 
