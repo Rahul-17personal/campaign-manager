@@ -438,3 +438,12 @@ The current unit test covers Email, Call, and other Tasks, EmailMessage engageme
 ## AWS deployment notes
 
 A suitable AWS deployment is Next.js on ECS/Fargate or App Runner with an RDS PostgreSQL database. Put credentials in AWS Secrets Manager, enforce HTTPS, restrict database networking, configure a persistent encryption key, and use a shared rate-limit/queue service for multi-instance operation. Do not expose server environment variables with a `NEXT_PUBLIC_` prefix.
+
+
+## Multi-user access and Salesforce hierarchy
+
+Campaign Manager supports three server-enforced access levels: org-wide application administrators assigned the `Campaign_Manager_Admin` Permission Set, managers with Salesforce subordinate-role visibility, and standard users scoped to their own campaigns. Reports can be filtered by the Salesforce role/team and campaign owner within the current user's authorized scope.
+
+See [Salesforce hierarchy and Campaign Manager access setup](docs/SALESFORCE_ACCESS_CONTROL.md) for the exact Permission Set API names, required Salesforce system permissions, fail-closed behaviour, and rollout checklist.
+
+**Deployment note:** the current campaign store is a local JSON file. Multi-user access works when users share one application instance and data directory. Use a shared PostgreSQL campaign store before deploying multiple app instances or scaling horizontally.
