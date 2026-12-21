@@ -92,7 +92,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 }
 
 
-export async function DELETE(_request: NextRequest, context: RouteContext) {
+export async function DELETE(request: NextRequest, context: RouteContext) {
   const auth = await apiCampaignUser(request, "campaign-delete");
   if (auth.response || !auth.user || !auth.access) {
     return auth.response ?? NextResponse.json({ error: "Authentication required." }, { status: 401 });
