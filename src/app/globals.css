@@ -1651,3 +1651,325 @@
 @media(max-width:760px){.reports-section-grid{grid-template-columns:1fr}.reports-context-strip{align-items:flex-start;flex-direction:column}.reports-table-heading{align-items:flex-start;flex-direction:column}.reports-search{width:100%;max-width:none}}
 @media(max-width:480px){.reports-kpi-grid{gap:8px}.reports-kpi-card{padding:12px}.reports-kpi-card>strong{font-size:21px}.reports-heading-actions{width:100%}.reports-heading-actions select{flex:1}}
 @media print{.sidebar,.topbar,.reports-heading-actions,.reports-search{display:none!important}.main-area{margin:0!important}.reports-wrap{max-width:none!important;padding:12px!important}.reports-card,.reports-kpi-card{break-inside:avoid;box-shadow:none!important}}
+
+
+/* =========================================================
+   Campaign Manager visual refresh
+   Inspired by the reference portal's clean corporate layout:
+   horizontal navigation, open spacing, navy KPI band, soft cards.
+   ========================================================= */
+:root{
+  --bg:#f7f9fd;
+  --surface:#ffffff;
+  --ink:#14213d;
+  --muted:#78869d;
+  --line:#e7ecf4;
+  --blue:#225be8;
+  --blue-dark:#1746c8;
+  --soft-blue:#edf3ff;
+  --green:#12a86d;
+  --soft-green:#eaf8f1;
+  --shadow:0 12px 32px rgba(19,42,87,.055);
+}
+html,body{background:#f7f9fd;color:#14213d}
+.app-shell{
+  display:block;
+  min-height:100vh;
+  background:
+    radial-gradient(ellipse at 78% -10%,rgba(50,98,220,.055),transparent 34%),
+    #f7f9fd;
+}
+.sidebar{
+  position:sticky;
+  top:0;
+  left:auto;
+  right:auto;
+  bottom:auto;
+  z-index:30;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  height:78px;
+  min-height:78px;
+  padding:0 clamp(18px,4vw,64px);
+  overflow:visible;
+  background:rgba(255,255,255,.96);
+  border:0;
+  border-bottom:1px solid #e8edf5;
+  box-shadow:0 3px 18px rgba(24,42,79,.035);
+  backdrop-filter:blur(14px);
+}
+.side-brand{
+  flex:0 0 auto;
+  gap:11px;
+  margin:0 24px 0 0;
+  padding:0;
+  color:#18243b;
+  font-size:16px;
+}
+.brand-mark.small{
+  width:38px;
+  height:38px;
+  border-radius:12px;
+  box-shadow:0 7px 17px rgba(34,91,232,.2);
+}
+.workspace-label{display:none!important}
+.nav-link{
+  flex:0 0 auto;
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  margin:0 1px;
+  padding:12px 13px;
+  border-radius:9px;
+  color:#66758d;
+  font-size:11px;
+  font-weight:650;
+  white-space:nowrap;
+  transition:background .18s ease,color .18s ease,transform .18s ease;
+}
+.nav-link svg{width:16px;height:16px}
+.nav-link:hover{
+  background:#f2f6ff;
+  color:#2459d9;
+}
+.nav-link.active{
+  color:#2156d7;
+  background:#edf3ff;
+  font-weight:800;
+}
+.nav-link.active:after{
+  content:"";
+  position:absolute;
+  height:3px;
+  left:13px;
+  right:13px;
+  bottom:-11px;
+  border-radius:4px 4px 0 0;
+  background:linear-gradient(90deg,#225be8,#17b978);
+}
+.sidebar-bottom{
+  display:flex;
+  align-items:center;
+  flex:0 0 auto;
+  margin:0 0 0 auto;
+}
+.sidebar-bottom .help-link{display:none!important}
+.user-chip{
+  padding:4px 0 4px 16px;
+  border-left:1px solid #e8edf4;
+}
+.user-meta strong{max-width:170px;color:#34445f}
+.user-meta small{color:#96a2b4}
+.main-area{
+  display:block;
+  grid-column:auto;
+  min-width:0;
+}
+.topbar{
+  position:sticky;
+  top:78px;
+  z-index:20;
+  height:54px;
+  padding:0 clamp(18px,4vw,64px);
+  background:rgba(255,255,255,.9);
+  border-bottom:1px solid rgba(231,236,244,.8);
+  backdrop-filter:blur(12px);
+}
+.content-wrap{
+  width:min(1480px,100%);
+  padding:34px clamp(18px,4vw,64px) 44px;
+}
+.page-heading{margin-bottom:25px;gap:22px}
+.page-heading h1,.reports-heading h1,.campaign-detail-heading h1{
+  color:#152542;
+  letter-spacing:-.9px;
+}
+.page-heading .eyebrow,.eyebrow{
+  color:#5475b7;
+  letter-spacing:1.55px;
+}
+.subtitle{color:#8290a5;line-height:1.65}
+.prompt-card,.filter-card,.results-card,.campaign-detail-card,.reports-card,
+.metrics-progress,.selection-action-panel,.account-selection-card,
+.campaign-save-card{
+  border-radius:15px;
+  border-color:#e5ebf4;
+  box-shadow:0 7px 24px rgba(24,45,88,.045);
+}
+.prompt-card,.filter-card,.results-card{background:#fff}
+.prompt-card,.filter-card{padding:20px 22px}
+.primary-button{
+  background:linear-gradient(110deg,#245ee9,#315fe0);
+  border-radius:9px;
+  box-shadow:0 7px 17px rgba(35,88,222,.17);
+}
+.primary-button:hover{background:linear-gradient(110deg,#174bc9,#2854d6)}
+.secondary-button{
+  border-radius:9px;
+  border-color:#dce5f2;
+  background:#fff;
+  color:#52647e;
+}
+.secondary-button:hover{background:#f7faff;border-color:#c8d7f2;color:#2458d9}
+.results-card,.campaign-detail-card,.reports-card{overflow:hidden}
+.table-wrap,.results-table-wrap{border-radius:0 0 15px 15px}
+.results-table th,.campaign-detail-table th,.reports-table th{
+  background:#f8faff;
+  color:#7e8ca2;
+  letter-spacing:.7px;
+}
+.results-table tr:hover,.campaign-detail-table tbody tr:hover,.reports-table tbody tr:hover{
+  background:#f8faff;
+}
+.metric-card,.reports-kpi-card{
+  border-radius:13px;
+}
+.metric-card{
+  border:1px solid #e5ebf4;
+  box-shadow:0 5px 18px rgba(24,45,88,.04);
+}
+.section-title h2,.results-heading h2,.prompt-header h2{color:#172845}
+.field input,.field select,.field textarea,
+.account-filter-field input,.account-filter-field select{
+  border-radius:8px;
+}
+.results-heading,.section-heading{gap:14px}
+.page-footer,.table-footer{color:#8491a5}
+
+/* Reports use the reference portal's navy metric strip. */
+.reports-wrap{max-width:1540px}
+.reports-heading{margin-bottom:16px;align-items:center}
+.reports-heading h1{font-size:28px}
+.reports-heading .subtitle{font-size:11px}
+.reports-kpi-grid{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:0;
+  margin:0 0 18px;
+  padding:17px 18px;
+  border:1px solid rgba(85,124,221,.16);
+  border-radius:17px;
+  background:
+    radial-gradient(circle at 92% 5%,rgba(102,81,224,.25),transparent 25%),
+    linear-gradient(112deg,#071d58 0%,#0a245f 52%,#1a1767 100%);
+  box-shadow:0 12px 28px rgba(9,29,83,.12);
+}
+.reports-kpi-card{
+  display:grid;
+  grid-template-columns:38px 1fr;
+  grid-template-rows:auto auto auto;
+  align-items:center;
+  gap:3px 12px;
+  min-height:110px;
+  padding:12px 20px;
+  border:0;
+  border-right:1px solid rgba(214,226,255,.17);
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.reports-kpi-card:last-child{border-right:0}
+.reports-kpi-icon{
+  grid-column:1;
+  grid-row:1 / span 3;
+  width:36px;
+  height:36px;
+  border:1px solid rgba(255,255,255,.17);
+  background:rgba(255,255,255,.09)!important;
+  color:#c9d9ff!important;
+  border-radius:10px;
+}
+.reports-kpi-card>small{color:#b9c9ee;font-size:9px}
+.reports-kpi-card>strong{
+  color:#fff;
+  font-size:31px;
+  line-height:1.1;
+  letter-spacing:-.7px;
+}
+.reports-kpi-card>em{color:#a9bce5;font-size:8px}
+.reports-context-strip{
+  border-radius:10px;
+  background:#eef4ff;
+  border-color:#e0e9fa;
+}
+.reports-card-heading{padding:17px 19px}
+.reports-card-heading h2{font-size:14px;color:#172945}
+.reports-team-list{gap:15px;padding:17px 19px}
+.reports-health-grid>div{padding:14px 17px}
+.reports-table th{padding:12px 13px}
+.reports-table td{padding:13px}
+.reports-notes{border-radius:12px}
+.reports-heading-actions select{border-radius:9px}
+.reports-heading-actions .primary-button,.reports-heading-actions .secondary-button{min-height:39px}
+
+/* Saved campaign library: lighter, more spacious rows. */
+.saved-campaigns-card,.campaign-library-card,.campaign-list-card{
+  border-radius:16px!important;
+  border-color:#e5ebf4!important;
+  box-shadow:0 8px 26px rgba(19,42,87,.045)!important;
+}
+.saved-campaign-title-link{font-size:13px;font-weight:800;color:#1b2c4a}
+.saved-campaign-title-link:hover{color:#225be8}
+.saved-campaign-cadence{border-radius:10px;background:#f7faff}
+.campaign-detail-stats article{border-radius:12px}
+.campaign-detail-channel{border-radius:12px;background:#edf3ff}
+.campaign-detail-table td{padding-top:13px;padding-bottom:13px}
+
+/* Slightly more generous dialog surfaces, without changing dialog behavior. */
+.email-composer-dialog,.calling-queue-dialog{
+  border-radius:17px;
+  box-shadow:0 25px 90px rgba(6,22,60,.24);
+}
+.email-composer-header,.calling-queue-header{background:#fbfcff}
+.email-composer-footer,.calling-queue-footer{background:#fff}
+
+/* Responsive horizontal navigation. */
+@media(max-width:1050px){
+  .sidebar{padding-left:18px;padding-right:18px;gap:3px}
+  .side-brand{margin-right:10px}
+  .nav-link{padding:11px 9px;font-size:10px;gap:6px}
+  .user-chip{padding-left:10px}
+  .user-meta strong{max-width:120px}
+  .content-wrap{padding-left:24px;padding-right:24px}
+}
+@media(max-width:760px){
+  .app-shell{display:block}
+  .sidebar{
+    position:sticky;
+    top:0;
+    width:100%;
+    min-height:66px;
+    height:66px;
+    padding:8px 12px;
+    gap:4px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    border-bottom:1px solid #e6ecf5;
+  }
+  .sidebar::-webkit-scrollbar{display:none}
+  .side-brand{margin:0 10px 0 0;gap:7px}
+  .brand-mark.small{width:32px;height:32px}
+  .side-brand>span:last-child{font-size:13px}
+  .nav-link{display:inline-flex;flex:0 0 auto;margin:0;padding:9px 10px;font-size:9px}
+  .nav-link.active:after{bottom:-8px;left:10px;right:10px}
+  .sidebar-bottom{display:none!important}
+  .main-area{display:block;margin:0}
+  .topbar{top:66px;height:46px;padding:0 14px}
+  .content-wrap{padding:22px 14px 30px}
+  .reports-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}
+  .reports-kpi-card{min-height:100px;padding:11px 12px;border-right:0;border-bottom:1px solid rgba(214,226,255,.15)}
+  .reports-kpi-card:nth-last-child(-n+2){border-bottom:0}
+  .reports-kpi-card>strong{font-size:25px}
+  .reports-heading{align-items:flex-start}
+}
+@media(max-width:480px){
+  .reports-kpi-grid{grid-template-columns:1fr}
+  .reports-kpi-card{grid-template-columns:34px 1fr;min-height:82px;border-bottom:1px solid rgba(214,226,255,.15)!important}
+  .reports-kpi-card:last-child{border-bottom:0!important}
+  .reports-kpi-card>strong{font-size:23px}
+  .topbar{font-size:9px}
+}
