@@ -233,8 +233,19 @@ For local development, keep `LOCAL_AUTH_MODE=memory` in `.env` and run `npm inst
 - The send API sends one separate flow request / Outlook message per Contact, rechecks Salesforce email opt-out and recent engagement immediately before sending, enforces the 50-Contact batch cap, and tracks accepted/failed/skipped/uncertain results locally. Uncertain results are not automatically retried; check the sender's Sent Items first.
 - CC, BCC, HTML body, and file attachments are passed to Power Automate. Photos are sent as file attachments (not inline CID images) using the standard Outlook connector. Maximum 8 files and 2.8 MB combined per message in this local implementation.
 - A successful Power Automate Response means the Outlook connector action completed; it does not prove final inbox delivery. Check the sender's Sent Items.
-- This is a local single-instance workflow. A campaign daily sending quota, unsubscribe management/preferences, Salesforce EmailMessage/Task logging, delivery/bounce/open tracking, and scheduled sending are not implemented yet. Calling campaigns still require a dialer integration.
+- This is a local single-instance workflow. A campaign daily sending quota, unsubscribe management/preferences, Salesforce EmailMessage/Task logging, and delivery/bounce/open tracking are not implemented yet. Calling campaigns still require a dialer integration.
 
+## Automatic email cadence
+
+- Open a saved Email campaign, choose **Send email**, compose the subject and body, then choose **Schedule cadence** instead of sending immediately.
+- Choose a daily interval or a weekly interval with specific weekdays, a start date, local send time/time zone, and a maximum of 1–30 scheduled sends.
+- Each scheduled run sends the saved subject/body again as an individual personalized message to every saved Contact who passes a fresh Salesforce email-eligibility check at that run. A Contact who is opted out, missing a usable email, or has become ineligible is skipped for that run.
+- The cadence retains CC, BCC, and the attachments selected when the schedule was created. The email template is stored in the local campaign JSON file, so protect the `.local-data` directory as application data.
+- The saved-campaign list shows cadence state and next run, and supports pause, resume, and cancel. An uncertain Power Automate result pauses the cadence so a person can check Outlook Sent Items before resuming and risking duplicate delivery.
+- The first scheduled send is the next matching date/time after the schedule is saved. The maximum send count includes that first run.
+- The scheduler starts from `src/instrumentation.ts` and polls due schedules while the Node.js server process is running. In local development, keep `npm run dev` running for automatic sends. If the PC or server is stopped, a due run waits until the app process is running again. With `LOCAL_AUTH_MODE=memory`, the campaign owner must sign in after a server restart before a due cadence can execute.
+- Cadences do **not** detect email replies and do not automatically stop when a recipient responds. They resend to all saved Contacts who remain eligible at every run; use conservative frequency and send counts.
+- This process-local scheduler and JSON-file storage are for single-instance local development only. Before AWS/multi-instance deployment, move cadence data and execution locks to durable shared storage and run scheduled jobs with a durable queue/worker (for example EventBridge + SQS). Do not rely on a Next.js process timer as the production scheduler.
 ### Power Automate setup (no Entra app registration)
 
 Follow [docs/POWER_AUTOMATE.md](docs/POWER_AUTOMATE.md). Create a flow using **When an HTTP request is received**, a shared-secret Condition, **Get my profile (V2)**, **Send an email (V2)**, and Response actions. Add `POWER_AUTOMATE_FLOW_URL` and `POWER_AUTOMATE_SHARED_SECRET` to the local `.env` file. The composer verifies the flow automatically when opened and reads the sender address from **Get my profile (V2)**.
