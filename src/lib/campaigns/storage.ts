@@ -187,19 +187,32 @@ async function writeStore(store: LocalCampaignStore): Promise<void> {
   await rename(temporaryFile, dataFile());
 }
 
-function belongsToUser(campaign: LocalCampaign, salesforceOrgId: string | null, salesforceUserId: string) {
-  return campaign.ownerSalesforceUserId === salesforceUserId
-    && campaign.ownerSalesforceOrgId === salesforceOrgId;
+export type CampaignVisibilityScope = {
+  ownerSalesforceUserIds: string[];
+  allOrg?: boolean;
+};
+
+function belongsToUser(
+  campaign: LocalCampaign,
+  salesforceOrgId: string | null,
+  salesforceUserId: string,
+  visibility?: CampaignVisibilityScope,
+) {
+  if (campaign.ownerSalesforceOrgId !== salesforceOrgId) return false;
+  if (visibility?.allOrg) return salesforceOrgId !== null;
+  if (visibility) return visibility.ownerSalesforceUserIds.includes(campaign.ownerSalesforceUserId);
+  return campaign.ownerSalesforceUserId === salesforceUserId;
 }
 
 export async function listLocalCampaigns(
   salesforceOrgId: string | null,
   salesforceUserId: string,
+  visibility?: CampaignVisibilityScope,
 ): Promise<LocalCampaign[]> {
   return serialize(async () => {
     const store = await readStore();
     return store.campaigns
-      .filter((campaign) => belongsToUser(campaign, salesforceOrgId, salesforceUserId))
+      .filter((campaign) => belongsToUser(campaign, salesforceOrgId, salesforceUserId, visibility))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
 }
@@ -340,11 +353,12 @@ export async function getLocalCampaign(
   campaignId: string,
   salesforceOrgId: string | null,
   salesforceUserId: string,
+  visibility?: CampaignVisibilityScope,
 ): Promise<LocalCampaign | null> {
   return serialize(async () => {
     const store = await readStore();
     return store.campaigns.find(
-      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, salesforceUserId),
+      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, salesforceUserId, visibility),
     ) ?? null;
   });
 }
@@ -353,11 +367,12 @@ export async function claimLocalCampaignSync(
   campaignId: string,
   salesforceOrgId: string | null,
   salesforceUserId: string,
+  visibility?: CampaignVisibilityScope,
 ): Promise<{ campaign: LocalCampaign | null; conflict: boolean }> {
   return serialize(async () => {
     const store = await readStore();
     const campaign = store.campaigns.find(
-      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId),
+      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId, visibility),
     );
     if (!campaign) return { campaign: null, conflict: false };
 
@@ -381,11 +396,12 @@ export async function claimLocalCampaignEmailSend(
   campaignId: string,
   salesforceOrgId: string | null,
   salesforceUserId: string,
+  visibility?: CampaignVisibilityScope,
 ): Promise<{ campaign: LocalCampaign | null; conflict: boolean }> {
   return serialize(async () => {
     const store = await readStore();
     const campaign = store.campaigns.find(
-      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId),
+      (item) => item.id === campaignId && belongsToUser(item, salesforceOrgId, salesforceUserId, visibility),
     );
     if (!campaign) return { campaign: null, conflict: false };
 
@@ -411,11 +427,12 @@ export async function updateLocalCampaign(
   salesforceOrgId: string | null,
   salesforceUserId: string,
   update: (campaign: LocalCampaign) => LocalCampaign,
+  visibility?: CampaignVisibilityScope,
 ): Promise<LocalCampaign | null> {
   return serialize(async () => {
     const store = await readStore();
     const index = store.campaigns.findIndex(
-      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, salesforceUserId),
+      (campaign) => campaign.id === campaignId && belongsToUser(campaign, salesforceOrgId, salesforceUserId, visibility),
     );
     if (index < 0) return null;
 
