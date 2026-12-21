@@ -92,6 +92,17 @@ async function hasAdminPermission(client: SalesforceClient, userId: string): Pro
     );
     return assignments.length > 0;
   } catch (withRevokedError) {
+    const revokedQueryMessage = withRevokedError instanceof Error ? withRevokedError.message : String(withRevokedError);
+    const revokedFieldUnsupported = /IsRevoked/i.test(revokedQueryMessage)
+      && /(INVALID_FIELD|No such column|does not exist|not supported|not available)/i.test(revokedQueryMessage);
+    if (!revokedFieldUnsupported) {
+      log("warn", "Campaign Manager admin permission could not be verified; using hierarchy scope", {
+        salesforceUserId: userId,
+        error: revokedQueryMessage,
+      });
+      return false;
+    }
+
     try {
       // In orgs without User Access Policies, IsRevoked is not queryable.
       // IsActive and ExpirationDate still verify an active, non-expired assignment.
@@ -101,7 +112,7 @@ async function hasAdminPermission(client: SalesforceClient, userId: string): Pro
       log("warn", "Campaign Manager admin permission could not be verified; using hierarchy scope", {
         salesforceUserId: userId,
         error: error instanceof Error ? error.message : "PermissionSetAssignment query failed.",
-        revokedFieldQueryError: withRevokedError instanceof Error ? withRevokedError.message : "IsRevoked query failed.",
+        revokedFieldQueryError: revokedQueryMessage,
       });
       return false;
     }
