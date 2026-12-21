@@ -11,8 +11,23 @@ type RangeKey = "7d" | "30d" | "90d" | "all";
 type ReportCampaign = {
   id: string;
   name: string;
-  channel: "EMAIL" | "CALL";
+  channel: "EMAIL" | "CALL" | "OTHER";
+  source: "CAMPAIGN_MANAGER" | "SALESFORCE";
+  salesforceUrl: string | null;
   ownerSalesforceUserId: string;
+  ownerName: string;
+  salesforceMetrics: {
+    members: number;
+    contacts: number;
+    leads: number;
+    responses: number;
+    numberSent: number;
+    status: string | null;
+    type: string | null;
+    isActive: boolean | null;
+    startDate: string | null;
+    endDate: string | null;
+  };
   team: string;
   createdBy: string;
   createdByUsername: string | null;
@@ -42,6 +57,13 @@ type ReportCampaign = {
 type ReportsData = {
   generatedAt: string;
   range: RangeKey;
+  sources: {
+    campaignManagerCampaignCount: number;
+    salesforceOnlyCampaignCount: number;
+    salesforceCampaignsAvailable: boolean;
+    warning: string | null;
+    userMetadataWarning: string | null;
+  };
   scope: {
     level: "ADMIN" | "MANAGER" | "USER";
     label: string;
@@ -57,6 +79,8 @@ type ReportsData = {
   appliedFilters: { team: string; owner: string };
   summary: {
     campaignCount: number;
+    campaignManagerCampaignCount: number;
+    salesforceOnlyCampaignCount: number;
     emailCampaignCount: number;
     callingCampaignCount: number;
     totalContacts: number;
@@ -123,7 +147,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
     const term = query.trim().toLowerCase();
     if (!data || !term) return data?.campaigns ?? [];
     return data.campaigns.filter((campaign) =>
-      [campaign.name, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "", campaign.channel, campaign.campaignType ?? ""]
+      [campaign.name, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "", campaign.ownerName, campaign.channel, campaign.campaignType ?? "", campaign.salesforceMetrics.status ?? "", campaign.source]
         .some((value) => value.toLowerCase().includes(term)),
     );
   }, [data, query]);
@@ -131,13 +155,13 @@ export function ReportsWorkspace({ username }: { username: string }) {
   function exportCsv() {
     if (!data) return;
     const headers = [
-      "Campaign", "Channel", "Team", "Created by", "Creator username", "Created at", "Recipients",
+      "Campaign", "Source", "Channel", "Team", "Owner", "Created by", "Creator username", "Created at", "Recipients", "Salesforce contacts", "Salesforce leads", "Salesforce responses", "Salesforce number sent",
       "Email accepted (current status)", "Email failed", "Email skipped", "Email uncertain",
       "Calls completed", "Calls failed", "Salesforce sync status",
       "Cadence status", "Cadence run count", "Cadence max runs", "Next cadence run",
     ];
     const rows = visibleCampaigns.map((campaign) => [
-      campaign.name, campaign.channel, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount,
+      campaign.name, campaign.source, campaign.channel, campaign.team, campaign.ownerName, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount, campaign.salesforceMetrics.contacts, campaign.salesforceMetrics.leads, campaign.salesforceMetrics.responses, campaign.salesforceMetrics.numberSent,
       campaign.email.accepted, campaign.email.failed, campaign.email.skipped, campaign.email.uncertain,
       campaign.calling.completed, campaign.calling.failed, campaign.salesforceSyncStatus,
       campaign.cadence?.status ?? "", campaign.cadence?.runCount ?? "", campaign.cadence?.maxRuns ?? "",
@@ -223,6 +247,8 @@ export function ReportsWorkspace({ username }: { username: string }) {
           </div>
 
           {data?.scope.warning && <div className="alert warning"><ShieldCheck size={16} />{data.scope.warning}</div>}
+          {data?.sources.warning && <div className="alert warning"><AlertTriangle size={16} />Salesforce Campaign records could not be loaded: {data.sources.warning}. Check Campaign object Read access and, for organisation-wide administrator reporting, View All Records.</div>}
+          {data?.sources.userMetadataWarning && <div className="alert warning"><AlertTriangle size={16} />Some Salesforce team and owner metadata could not be loaded: {data.sources.userMetadataWarning}. Check User visibility and View All Users.</div>}
           {error && <div className="alert error"><XCircle size={16} />{error}</div>}
 
           {loading && !data ? (
@@ -234,13 +260,13 @@ export function ReportsWorkspace({ username }: { username: string }) {
                   <span className="reports-kpi-icon blue"><BarChart3 size={17} /></span>
                   <small>Campaigns created</small>
                   <strong>{number(summary.campaignCount)}</strong>
-                  <em>{number(summary.emailCampaignCount)} email · {number(summary.callingCampaignCount)} calling</em>
+                  <em>{number(summary.campaignManagerCampaignCount)} Campaign Manager · {number(summary.salesforceOnlyCampaignCount)} Salesforce-native</em>
                 </article>
                 <article className="reports-kpi-card">
                   <span className="reports-kpi-icon violet"><Users size={17} /></span>
                   <small>Campaign recipients</small>
                   <strong>{number(summary.totalContacts)}</strong>
-                  <em>Campaign memberships, not unique people</em>
+                  <em>Salesforce Campaign Contact + Lead members; not unique people</em>
                 </article>
                 <article className="reports-kpi-card">
                   <span className="reports-kpi-icon green"><Mail size={17} /></span>
@@ -275,7 +301,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                       <div className="reports-bar-track"><span className={"reports-bar-fill " + item.tone} style={{ width: (emailTotal ? item.value / emailTotal * 100 : 0) + "%" }} /></div>
                     </div>
                   ))}
-                  <p className="reports-footnote">These are the latest saved statuses for campaign recipients, not a count of all historical send attempts.</p>
+                  <p className="reports-footnote">Accepted / failed statuses are tracked for sends run through Campaign Manager. Salesforce-native campaigns are shown in the campaign register using Salesforce sent and response totals.</p>
                 </section>
 
                 <section className="reports-card">
@@ -296,21 +322,21 @@ export function ReportsWorkspace({ username }: { username: string }) {
                       <div className="reports-bar-track"><span className={"reports-bar-fill " + item.tone} style={{ width: (callTotal ? item.value / callTotal * 100 : 0) + "%" }} /></div>
                     </div>
                   ))}
-                  <p className="reports-footnote">Call outcomes reflect the statuses currently saved against campaign contacts.</p>
+                  <p className="reports-footnote">Call outcomes are tracked for campaigns run through Campaign Manager. Salesforce-native campaign membership and response totals are shown separately in the register.</p>
                 </section>
               </div>
 
               <div className="reports-section-grid reports-lower-grid">
                 <section className="reports-card">
                   <div className="reports-card-heading">
-                    <div><span className="section-kicker">TEAM BREAKDOWN</span><h2>Campaigns by team</h2></div>
+                    <div><span className="section-kicker">SALESFORCE ROLE BREAKDOWN</span><h2>Campaigns by team</h2></div>
                     <span className="reports-card-total">{number(data.teams.length)} teams</span>
                   </div>
                   {data.teams.length ? (
                     <div className="reports-team-list">
                       {data.teams.map((team) => (
                         <div className="reports-team-row" key={team.team}>
-                          <div className="reports-team-heading"><strong>{team.team}</strong><span>{number(team.campaigns)} campaigns · {number(team.contacts)} contacts</span></div>
+                          <div className="reports-team-heading"><strong>{team.team}</strong><span>{number(team.campaigns)} campaigns · {number(team.contacts)} members</span></div>
                           <div className="reports-bar-track"><span className="reports-bar-fill blue" style={{ width: (team.contacts / maxTeamContacts * 100) + "%" }} /></div>
                           <small>{number(team.emailCampaigns)} email · {number(team.callingCampaigns)} calling</small>
                         </div>
@@ -343,23 +369,28 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
-                    <thead><tr><th>CAMPAIGN</th><th>TEAM</th><th>CREATED BY</th><th>RECIPIENTS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th></tr></thead>
+                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th></tr></thead>
                     <tbody>
                       {visibleCampaigns.map((campaign) => (
                         <tr key={campaign.id}>
-                          <td><Link href={"/campaigns/" + encodeURIComponent(campaign.id)} className="reports-campaign-link"><strong>{campaign.name}</strong><small>{campaign.channel === "EMAIL" ? "Email campaign" : "Calling campaign"}</small></Link></td>
+                          <td>{campaign.source === "SALESFORCE" && campaign.salesforceUrl
+                            ? <a href={campaign.salesforceUrl} target="_blank" rel="noreferrer" className="reports-campaign-link"><strong>{campaign.name}</strong><small>{campaign.salesforceMetrics.type ?? "Salesforce campaign"} · Open in Salesforce ↗</small></a>
+                            : <Link href={"/campaigns/" + encodeURIComponent(campaign.id)} className="reports-campaign-link"><strong>{campaign.name}</strong><small>{campaign.channel === "EMAIL" ? "Email campaign" : "Calling campaign"}</small></Link>}</td>
+                          <td><span className={"reports-status " + (campaign.source === "SALESFORCE" ? "completed" : "pending")}>{campaign.source === "SALESFORCE" ? "Salesforce" : "Campaign Manager"}</span></td>
                           <td>{campaign.team}</td>
-                          <td><strong>{campaign.createdBy}</strong>{campaign.createdByUsername && campaign.createdByUsername !== campaign.createdBy && <small>{campaign.createdByUsername}</small>}</td>
-                          <td><strong>{number(campaign.contactCount)}</strong></td>
-                          <td>{campaign.channel === "EMAIL"
-                            ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
-                            : <><strong>{number(campaign.calling.completed)} completed</strong><small>{number(campaign.calling.failed)} failed · {number(campaign.calling.queued)} queued</small></>}</td>
-                          <td><span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span></td>
+                          <td><strong>{campaign.ownerName}</strong>{campaign.createdBy !== campaign.ownerName && <small>Created by {campaign.createdBy}</small>}{campaign.createdByUsername && campaign.createdByUsername !== campaign.createdBy && <small>{campaign.createdByUsername}</small>}</td>
+                          <td><strong>{number(campaign.contactCount)}</strong><small>{number(campaign.salesforceMetrics.contacts)} contacts · {number(campaign.salesforceMetrics.leads)} leads</small></td>
+                          <td>{campaign.source === "SALESFORCE"
+                            ? <><strong>{number(campaign.salesforceMetrics.responses)} responses</strong><small>{number(campaign.salesforceMetrics.numberSent)} sent · {campaign.salesforceMetrics.status ?? "Status not set"}</small></>
+                            : campaign.channel === "EMAIL"
+                              ? <><strong>{number(campaign.email.accepted)} accepted</strong><small>{number(campaign.email.failed)} failed · {number(campaign.email.skipped)} skipped</small></>
+                              : <><strong>{number(campaign.calling.completed)} completed</strong><small>{number(campaign.calling.failed)} failed · {number(campaign.calling.queued)} queued</small></>}</td>
+                          <td>{campaign.source === "SALESFORCE" ? <span className="reports-status completed">{campaign.salesforceMetrics.isActive === false ? "Inactive" : "In Salesforce"}</span> : <span className={"reports-status " + campaign.salesforceSyncStatus.toLowerCase()}>{statusText(campaign.salesforceSyncStatus)}</span>}</td>
                           <td>{campaign.cadence ? <span className={"reports-status " + campaign.cadence.status.toLowerCase()}>{statusText(campaign.cadence.status)}</span> : <span className="reports-muted">—</span>}</td>
                           <td>{new Date(campaign.createdAt).toLocaleDateString()}</td>
                         </tr>
                       ))}
-                      {!visibleCampaigns.length && <tr><td colSpan={8} className="reports-no-results">No campaigns match this search.</td></tr>}
+                      {!visibleCampaigns.length && <tr><td colSpan={9} className="reports-no-results">No campaigns match this search.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -371,7 +402,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                   <li>Period filtering is based on campaign creation date, not email send date or call date.</li>
                   <li>Campaign recipient totals count memberships. A Contact in two campaigns is counted twice.</li>
                   <li>“Accepted by Outlook” confirms the connector action was accepted; it does not prove inbox delivery.</li>
-                  <li>This report currently shows campaigns owned by the signed-in Salesforce user. Cross-user manager reporting requires an approved manager/team access model.</li>
+                  <li>The campaign register combines Campaign Manager batches with Salesforce Campaign records. Linked records are de-duplicated by Salesforce Campaign ID.</li><li>Salesforce-native campaign members, sent and response totals come from Salesforce Campaign summary fields; email acceptance and calling outcomes are only tracked for actions executed through Campaign Manager.</li>
                 </ul>
               </section>
             </>
