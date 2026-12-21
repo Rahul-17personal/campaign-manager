@@ -173,7 +173,7 @@ export async function GET(request: NextRequest) {
     const scopeLabel = scope.level === "ADMIN"
       ? "Entire Salesforce organisation"
       : scope.level === "MANAGER"
-        ? "Your Salesforce role and subordinate roles"
+        ? (scope.roleName ? scope.roleName + " and subordinate roles" : "Your Salesforce role and subordinate roles")
         : "Your own campaigns";
 
     return NextResponse.json({
