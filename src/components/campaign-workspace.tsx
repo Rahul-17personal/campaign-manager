@@ -927,12 +927,14 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
         </section>}
 
         {stage !== "contacts" && <section className="filter-card">
-          <div className="section-title"><div><div className="section-kicker"><Filter size={14} /> SEARCH CRITERIA</div><h2>Refine your audience</h2></div><button className="text-button" onClick={() => { setFilters(initialFilters); setAccountListFilters(initialAccountListFilters); setResult(null); setAccountOverview(null); setSelected([]); setSelectedAccountIds([]); setStage("filters"); }}>Reset filters</button></div>
+          <div className="section-title"><div><div className="section-kicker"><Filter size={14} /> SEARCH CRITERIA</div><h2>Build your target audience</h2></div><button className="text-button" onClick={() => { setFilters(initialFilters); setAccountListFilters(initialAccountListFilters); setResult(null); setAccountOverview(null); setSelected([]); setSelectedAccountIds([]); setStage("filters"); }}>Reset filters</button></div>
+          <div className="filter-group-heading"><span className="filter-group-number">01</span><div><strong>Campaign context</strong><small>Set the team, campaign focus and engagement window.</small></div></div>
           <div className="field-grid">
             <label className="field"><span>Sales team</span><input value={filters.team} onChange={(e) => setFilters({ ...filters, team: e.target.value })} placeholder="Any team" /></label>
             <label className="field"><span>Campaign type</span><input value={filters.campaignType} onChange={(e) => setFilters({ ...filters, campaignType: e.target.value })} placeholder="e.g. AI, Digital" /></label>
             <label className="field"><span>Engagement lookback</span><select value={filters.lookbackDays} onChange={(e) => setFilters({ ...filters, lookbackDays: Number(e.target.value) })}><option value={30}>Last 30 days</option><option value={60}>Last 60 days</option><option value={90}>Last 90 days</option><option value={180}>Last 180 days</option><option value={365}>Last 365 days</option></select><ChevronDown className="select-chevron" size={14} /></label>
           </div>
+          <div className="filter-group-heading filter-group-heading-market"><span className="filter-group-number">02</span><div><strong>Market and industry</strong><small>Choose the geographies and industries you want to reach.</small></div></div>
           <div className="multi-grid">
             <div className="field">
               <MultiSelectDropdown
