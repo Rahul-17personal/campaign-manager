@@ -1,0 +1,189 @@
+import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
+import { soqlIn, soqlLiteral } from "@/lib/salesforce/field-map";
+import type { SalesforceAppUser } from "@/lib/auth/user-store";
+import { log } from "@/lib/logger";
+
+export const CAMPAIGN_MANAGER_ADMIN_PERMISSION_SET = "Campaign_Manager_Admin";
+
+export type CampaignVisibilityScope = {
+  ownerSalesforceUserIds: string[];
+  allOrg?: boolean;
+};
+
+export type CampaignAccessContext = {
+  level: "ADMIN" | "MANAGER" | "USER";
+  label: string;
+  roleId: string | null;
+  roleName: string | null;
+  ownerSalesforceUserIds: string[];
+  visibleOwnerCount: number;
+  visibility: CampaignVisibilityScope;
+  resolvedAt: string;
+  warning?: string;
+};
+
+type CachedAccess = { expiresAt: number; value: CampaignAccessContext };
+type AccessCacheGlobal = typeof globalThis & { __campaignManagerAccessCache?: Map<string, CachedAccess> };
+const cacheGlobal = globalThis as AccessCacheGlobal;
+const accessCache = cacheGlobal.__campaignManagerAccessCache ?? new Map<string, CachedAccess>();
+cacheGlobal.__campaignManagerAccessCache = accessCache;
+const CACHE_TTL_MS = 60_000;
+
+function ownOnly(user: SalesforceAppUser, warning?: string): CampaignAccessContext {
+  const owners = [user.salesforceUserId];
+  return {
+    level: "USER",
+    label: "My campaigns",
+    roleId: null,
+    roleName: null,
+    ownerSalesforceUserIds: owners,
+    visibleOwnerCount: owners.length,
+    visibility: { ownerSalesforceUserIds: owners },
+    resolvedAt: new Date().toISOString(),
+    ...(warning ? { warning } : {}),
+  };
+}
+
+function stringField(record: SfRecord, field: string): string | null {
+  const value = record[field];
+  return typeof value === "string" && value.length ? value : null;
+}
+
+async function hasAdminPermission(client: SalesforceClient, userId: string): Promise<boolean> {
+  try {
+    const assignments = await client.queryAllPages<SfRecord>(
+      "SELECT Id, ExpirationDate FROM PermissionSetAssignment"
+      + " WHERE AssigneeId = " + soqlLiteral(userId)
+      + " AND PermissionSet.Name = " + soqlLiteral(CAMPAIGN_MANAGER_ADMIN_PERMISSION_SET)
+      + " AND IsRevoked = false"
+      + " AND (ExpirationDate = NULL OR ExpirationDate >= TODAY)",
+      20,
+    );
+    return assignments.length > 0;
+  } catch (error) {
+    // Salesforce restricts this setup object. Query failure must never grant admin.
+    log("warn", "Campaign Manager admin permission could not be verified; using hierarchy scope", {
+      salesforceUserId: userId,
+      error: error instanceof Error ? error.message : "PermissionSetAssignment query failed.",
+    });
+    return false;
+  }
+}
+
+async function resolveFromSalesforce(user: SalesforceAppUser): Promise<CampaignAccessContext> {
+  const client = await SalesforceClient.forUser(user.id);
+
+  if (await hasAdminPermission(client, user.salesforceUserId)) {
+    const owners = [user.salesforceUserId];
+    return {
+      level: "ADMIN",
+      label: "Entire organisation",
+      roleId: null,
+      roleName: "Campaign Manager Administrator",
+      ownerSalesforceUserIds: owners,
+      visibleOwnerCount: 0,
+      visibility: { ownerSalesforceUserIds: owners, allOrg: true },
+      resolvedAt: new Date().toISOString(),
+    };
+  }
+
+  try {
+    const currentUsers = await client.queryAllPages<SfRecord>(
+      "SELECT Id, UserRoleId, UserRole.Name FROM User WHERE Id = " + soqlLiteral(user.salesforceUserId) + " LIMIT 1",
+      1,
+    );
+    const roleId = currentUsers[0] ? stringField(currentUsers[0], "UserRoleId") : null;
+    const relatedRole = currentUsers[0]?.UserRole;
+    const roleName = relatedRole && typeof relatedRole === "object"
+      ? stringField(relatedRole as SfRecord, "Name")
+      : null;
+
+    if (!roleId) return ownOnly(user);
+
+    const roles = await client.queryAllPages<SfRecord>(
+      "SELECT Id, ParentRoleId, Name FROM UserRole",
+      10_000,
+    );
+    const children = new Map<string, string[]>();
+    for (const role of roles) {
+      const id = stringField(role, "Id");
+      const parentId = stringField(role, "ParentRoleId");
+      if (!id || !parentId) continue;
+      const siblings = children.get(parentId) ?? [];
+      siblings.push(id);
+      children.set(parentId, siblings);
+    }
+
+    const descendants: string[] = [];
+    const visited = new Set<string>([roleId]);
+    const queue = [roleId];
+    while (queue.length) {
+      const parentId = queue.shift() as string;
+      for (const childId of children.get(parentId) ?? []) {
+        if (visited.has(childId)) continue;
+        visited.add(childId);
+        descendants.push(childId);
+        queue.push(childId);
+      }
+    }
+
+    const owners = new Set<string>([user.salesforceUserId]);
+    const roleIds = [roleId, ...descendants];
+    for (let offset = 0; offset < roleIds.length; offset += 100) {
+      const batch = roleIds.slice(offset, offset + 100);
+      const roleUsers = await client.queryAllPages<SfRecord>(
+        "SELECT Id, UserRoleId FROM User WHERE UserRoleId IN " + soqlIn(batch),
+        10_000,
+      );
+      for (const roleUser of roleUsers) {
+        const ownerId = stringField(roleUser, "Id");
+        if (ownerId) owners.add(ownerId);
+      }
+    }
+
+    const ownerSalesforceUserIds = [...owners];
+    const level = descendants.length > 0 ? "MANAGER" : "USER";
+    return {
+      level,
+      label: level === "MANAGER" ? "My role and subordinate roles" : "My campaigns",
+      roleId,
+      roleName,
+      ownerSalesforceUserIds,
+      visibleOwnerCount: ownerSalesforceUserIds.length,
+      visibility: { ownerSalesforceUserIds },
+      resolvedAt: new Date().toISOString(),
+      ...(level === "MANAGER" && ownerSalesforceUserIds.length === 1
+        ? { warning: "Subordinate roles exist, but Salesforce returned no subordinate users. Check user visibility and View Roles and Role Hierarchy permissions." }
+        : {}),
+    };
+  } catch (error) {
+    log("warn", "Salesforce role hierarchy could not be resolved; restricting Campaign Manager access to the current user", {
+      salesforceUserId: user.salesforceUserId,
+      error: error instanceof Error ? error.message : "Salesforce hierarchy query failed.",
+    });
+    return ownOnly(user, "Salesforce hierarchy access could not be verified. Only your own campaigns are visible.");
+  }
+}
+
+export async function resolveCampaignAccess(user: SalesforceAppUser): Promise<CampaignAccessContext> {
+  const key = (user.salesforceOrgId ?? "unknown-org") + ":" + user.salesforceUserId;
+  const cached = accessCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+  try {
+    const value = await resolveFromSalesforce(user);
+    accessCache.set(key, { value, expiresAt: Date.now() + CACHE_TTL_MS });
+    return value;
+  } catch (error) {
+    log("warn", "Campaign Manager access resolution failed; restricting access to the current user", {
+      salesforceUserId: user.salesforceUserId,
+      error: error instanceof Error ? error.message : "Access resolution failed.",
+    });
+    const value = ownOnly(user, "Access scope could not be verified. Only your own campaigns are visible.");
+    accessCache.set(key, { value, expiresAt: Date.now() + 15_000 });
+    return value;
+  }
+}
+
+export function clearCampaignAccessCache(salesforceOrgId: string | null, salesforceUserId: string) {
+  accessCache.delete((salesforceOrgId ?? "unknown-org") + ":" + salesforceUserId);
+}
