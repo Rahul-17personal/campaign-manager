@@ -36,6 +36,7 @@ type ReportCampaign = {
   createdAt: string;
   updatedAt: string;
   contactCount: number;
+  accountCount: number;
   email: { accepted: number; failed: number; skipped: number; uncertain: number; sending: number; notSent: number };
   calling: { completed: number; failed: number; skipped: number; queued: number; inProgress: number; notStarted: number };
   salesforceSyncStatus: string;
@@ -73,6 +74,7 @@ type ReportsData = {
     salesforceOnlyCampaignCount: number;
     salesforceCampaignsAvailable: boolean;
     warning: string | null;
+    accountRollupWarning: string | null;
     userMetadataWarning: string | null;
   };
   scope: {
@@ -171,13 +173,13 @@ export function ReportsWorkspace({ username }: { username: string }) {
   function exportCsv() {
     if (!data) return;
     const headers = [
-      "Campaign", "Source", "Channel", "Team", "Owner", "Created by", "Creator username", "Created at", "Recipients", "Salesforce contacts", "Salesforce leads", "Salesforce responses", "Salesforce number sent",
+      "Campaign", "Source", "Channel", "Team", "Owner", "Created by", "Creator username", "Created at", "Recipients", "Unique Accounts", "Salesforce contacts", "Salesforce leads", "Salesforce responses", "Salesforce number sent",
       "Email accepted (current status)", "Email failed", "Email skipped", "Email uncertain",
       "Calls completed", "Calls failed", "Campaign status", "Campaign end date", "Salesforce sync status",
       "Cadence status", "Cadence run count", "Cadence max runs", "Next cadence run",
     ];
     const rows = visibleCampaigns.map((campaign) => [
-      campaign.name, campaign.source, campaign.channel, campaign.team, campaign.ownerName, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount, campaign.salesforceMetrics.contacts, campaign.salesforceMetrics.leads, campaign.salesforceMetrics.responses, campaign.salesforceMetrics.numberSent,
+      campaign.name, campaign.source, campaign.channel, campaign.team, campaign.ownerName, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount, campaign.accountCount, campaign.salesforceMetrics.contacts, campaign.salesforceMetrics.leads, campaign.salesforceMetrics.responses, campaign.salesforceMetrics.numberSent,
       campaign.email.accepted, campaign.email.failed, campaign.email.skipped, campaign.email.uncertain,
       campaign.calling.completed, campaign.calling.failed, campaign.salesforceMetrics.status ?? "", campaign.salesforceMetrics.endDate ?? "", campaign.salesforceSyncStatus,
       campaign.cadence?.status ?? "", campaign.cadence?.runCount ?? "", campaign.cadence?.maxRuns ?? "",
@@ -319,6 +321,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
 
           {data?.scope.warning && <div className="alert warning"><ShieldCheck size={16} />{data.scope.warning}</div>}
           {data?.sources.warning && <div className="alert warning"><AlertTriangle size={16} />Salesforce Campaign records could not be loaded: {data.sources.warning}. Check Campaign object Read access and, for organisation-wide administrator reporting, View All Records.</div>}
+          {data?.sources.accountRollupWarning && <div className="alert warning"><AlertTriangle size={16} />Some Salesforce-native campaign Account counts may be incomplete: {data.sources.accountRollupWarning}</div>}
           {data?.sources.userMetadataWarning && <div className="alert warning"><AlertTriangle size={16} />Some Salesforce team and owner metadata could not be loaded: {data.sources.userMetadataWarning}. Check User visibility and View All Users.</div>}
           {data?.actions.warning && <div className="alert warning"><AlertTriangle size={16} />{data.actions.warning}</div>}
           {error && <div className="alert error"><XCircle size={16} />{error}</div>}
@@ -442,7 +445,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
-                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>EMAIL / CALL OUTCOME</th><th>CAMPAIGN STATUS</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
+                    <thead><tr><th>CAMPAIGN</th><th>SOURCE</th><th>TEAM</th><th>OWNER / CREATED BY</th><th>MEMBERS</th><th>ACCOUNTS</th><th>EMAIL / CALL OUTCOME</th><th>CAMPAIGN STATUS</th><th>SALESFORCE SYNC</th><th>CADENCE</th><th>CREATED</th><th>ACTIONS</th></tr></thead>
                     <tbody>
                       {visibleCampaigns.map((campaign) => (
                         <tr key={campaign.id}>
@@ -453,6 +456,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                           <td>{campaign.team}</td>
                           <td><strong>{campaign.ownerName}</strong>{campaign.createdBy !== campaign.ownerName && <small>Created by {campaign.createdBy}</small>}{campaign.createdByUsername && campaign.createdByUsername !== campaign.createdBy && <small>{campaign.createdByUsername}</small>}</td>
                           <td><strong>{number(campaign.contactCount)}</strong><small>{number(campaign.salesforceMetrics.contacts)} contacts · {number(campaign.salesforceMetrics.leads)} leads</small></td>
+                          <td><strong>{number(campaign.accountCount)}</strong><small>Unique parent Accounts</small></td>
                           <td>{campaign.source === "SALESFORCE"
                             ? <><strong>{number(campaign.salesforceMetrics.responses)} responses</strong><small>{number(campaign.salesforceMetrics.numberSent)} sent · {campaign.salesforceMetrics.status ?? "Status not set"}</small></>
                             : campaign.channel === "EMAIL"
@@ -511,7 +515,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                           </td>
                         </tr>
                       ))}
-                      {!visibleCampaigns.length && <tr><td colSpan={11} className="reports-no-results">No campaigns match this search.</td></tr>}
+                      {!visibleCampaigns.length && <tr><td colSpan={12} className="reports-no-results">No campaigns match this search.</td></tr>}
                     </tbody>
                   </table>
                 </div>
