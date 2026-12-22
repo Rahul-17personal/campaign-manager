@@ -35,6 +35,9 @@ type SavedCampaign = {
   salesforceSyncError: string | null;
   contactCount: number;
   associatedAccountCount: number;
+  salesforceAccountSyncStatus: "NOT_CHECKED" | "NOT_ENABLED" | "COMPLETED" | "PARTIAL" | "FAILED";
+  salesforceAccountSyncError: string | null;
+  salesforceAccountMemberCount: number;
   emailAcceptedCount: number;
   emailFailedCount: number;
   emailSkippedCount: number;
@@ -286,10 +289,10 @@ export function SavedCampaignsWorkspace({
                             <Send size={14} /> {campaign.emailAcceptedCount > 0 ? "Continue email" : "Send email"}
                           </button>
                         )}
-                        {campaign.salesforceSyncStatus !== "COMPLETED" && (
+                        {(campaign.salesforceSyncStatus !== "COMPLETED" || (campaign.associatedAccountCount > 0 && campaign.salesforceAccountSyncStatus !== "COMPLETED")) && (
                           <button className="secondary-button saved-sync-button" type="button" onClick={() => syncCampaign(campaign)} disabled={syncingId !== null}>
                             {syncingId === campaign.id ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />}
-                            {syncingId === campaign.id ? "Syncing..." : campaign.salesforceSyncStatus === "FAILED" || campaign.salesforceSyncStatus === "PARTIAL" ? "Retry sync" : "Sync to Salesforce"}
+                            {syncingId === campaign.id ? "Syncing..." : campaign.salesforceSyncStatus === "COMPLETED" ? "Retry Account Sync" : campaign.salesforceSyncStatus === "FAILED" || campaign.salesforceSyncStatus === "PARTIAL" ? "Retry sync" : "Sync to Salesforce"}
                           </button>
                         )}
                       </div>
