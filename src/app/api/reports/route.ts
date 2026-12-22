@@ -190,6 +190,40 @@ async function loadSalesforceCampaigns(
   });
 }
 
+async function loadSalesforceCampaignAccountCounts(
+  client: SalesforceClient,
+  campaignIds: string[],
+): Promise<{ counts: Map<string, number>; truncated: boolean }> {
+  const accountIdsByCampaign = new Map<string, Set<string>>();
+  let truncated = false;
+
+  for (let offset = 0; offset < campaignIds.length; offset += 100) {
+    const batch = campaignIds.slice(offset, offset + 100);
+    const members = await client.queryAllPages<SfRecord>(
+      "SELECT CampaignId, Contact.AccountId FROM CampaignMember"
+        + " WHERE CampaignId IN " + soqlIn(batch)
+        + " AND ContactId != null AND Contact.AccountId != null",
+      MAX_SALESFORCE_ROWS,
+    );
+    if (members.length >= MAX_SALESFORCE_ROWS) truncated = true;
+
+    for (const member of members) {
+      const campaignId = textField(member.CampaignId);
+      const contact = relationship(member, "Contact");
+      const accountId = contact ? textField(contact.AccountId) : null;
+      if (!campaignId || !accountId) continue;
+      const accountIds = accountIdsByCampaign.get(campaignId) ?? new Set<string>();
+      accountIds.add(accountId);
+      accountIdsByCampaign.set(campaignId, accountIds);
+    }
+  }
+
+  return {
+    counts: new Map([...accountIdsByCampaign.entries()].map(([campaignId, accountIds]) => [campaignId, accountIds.size])),
+    truncated,
+  };
+}
+
 function salesforceMetrics(snapshot: SalesforceCampaignSnapshot | undefined, localFields?: Record<string, unknown>) {
   return {
     members: snapshot ? snapshot.numberOfContacts + snapshot.numberOfLeads : 0,
@@ -390,6 +424,7 @@ export async function GET(request: NextRequest) {
         createdAt: snapshot?.createdAt ?? campaign.createdAt,
         updatedAt: snapshot?.updatedAt ?? campaign.updatedAt,
         contactCount: Math.max(contacts.length, metrics.members),
+        accountCount: new Set(contacts.map((contact) => contact.salesforceAccountId).filter((id): id is string => Boolean(id))).size,
         salesforceMetrics: metrics,
         email: {
           accepted: isEmail ? count(contacts, (contact) => contact.emailSendStatus === "ACCEPTED") : 0,
@@ -424,6 +459,25 @@ export async function GET(request: NextRequest) {
     });
 
     const localSalesforceIds = new Set(stored.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
+    const externalSalesforceCampaignIds = salesforceCampaigns
+      .filter((campaign) => !localSalesforceIds.has(campaign.id))
+      .map((campaign) => campaign.id);
+    let nativeAccountCounts = new Map<string, number>();
+    let accountRollupWarning: string | null = null;
+    try {
+      const accountRollup = await loadSalesforceCampaignAccountCounts(salesforce, externalSalesforceCampaignIds);
+      nativeAccountCounts = accountRollup.counts;
+      if (accountRollup.truncated) {
+        accountRollupWarning = "At least one Campaign Member query reached the 50,000-record cap; some Salesforce-native campaign Account totals may be partial.";
+      }
+    } catch (error) {
+      accountRollupWarning = error instanceof Error
+        ? error.message
+        : "Salesforce Campaign Member Account relationships could not be loaded.";
+      log("warn", "Salesforce Campaign Account rollup could not be loaded", {
+        error: accountRollupWarning,
+      });
+    }
     const externalRows = salesforceCampaigns
       .filter((campaign) => !localSalesforceIds.has(campaign.id))
       .map((campaign) => {
@@ -445,6 +499,7 @@ export async function GET(request: NextRequest) {
           createdAt: campaign.createdAt,
           updatedAt: campaign.updatedAt,
           contactCount: metrics.members,
+          accountCount: nativeAccountCounts.get(campaign.id) ?? 0,
           salesforceMetrics: metrics,
           email: emptyEmailStats(),
           calling: emptyCallingStats(),
@@ -543,6 +598,7 @@ export async function GET(request: NextRequest) {
         callingCampaignCount: callingCampaigns.length,
         otherCampaignCount: count(campaigns, (campaign) => campaign.channel === "OTHER"),
         totalContacts: campaigns.reduce((sum, campaign) => sum + campaign.contactCount, 0),
+        campaignAccountAssociations: campaigns.reduce((sum, campaign) => sum + campaign.accountCount, 0),
         salesforceResponses: campaigns.reduce((sum, campaign) => sum + campaign.salesforceMetrics.responses, 0),
         salesforceSent: campaigns.reduce((sum, campaign) => sum + campaign.salesforceMetrics.numberSent, 0),
         salesforceSyncedCampaigns: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER" && campaign.salesforceSyncStatus === "COMPLETED"),
@@ -561,8 +617,10 @@ export async function GET(request: NextRequest) {
         "Campaign register combines local Campaign Manager records with Salesforce Campaign records visible to the signed-in user.",
         "Local Campaign Manager records are de-duplicated against their linked Salesforce Campaign ID.",
         "Salesforce recipients use Campaign.NumberOfContacts plus Campaign.NumberOfLeads; responses and sent counts use Salesforce Campaign summary fields.",
+        "Account count is the number of distinct parent Accounts represented by campaign Contact Members; the same Account can count once per campaign.",
         "Email accepted/failed and call queue outcomes are tracked only for sends and calls executed through Campaign Manager. Salesforce-native campaigns do not inherit those local outcomes.",
         "Team names come from the Salesforce UserRole assigned to the campaign owner. Team and owner filters only narrow the authorized owner scope.",
+        ...(accountRollupWarning ? ["Salesforce-native Account counts may be incomplete: " + accountRollupWarning] : []),
         scope.level === "ADMIN"
           ? "Administrator reports include Salesforce Campaigns available to this user. Grant Campaign View All Records for organisation-wide campaign visibility."
           : scope.level === "MANAGER"
