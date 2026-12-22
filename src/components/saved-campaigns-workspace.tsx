@@ -268,6 +268,18 @@ export function SavedCampaignsWorkspace({
                         {campaign.salesforceSyncStatus === "COMPLETED" ? <CheckCircle2 size={13} /> : campaign.salesforceSyncStatus === "FAILED" ? <XCircle size={13} /> : <Clock3 size={13} />}
                         {statusLabel(campaign.salesforceSyncStatus)}
                       </span>
+                      {campaign.associatedAccountCount > 0 && (
+                        <span className={"saved-sync-status account-member-status " + campaign.salesforceAccountSyncStatus.toLowerCase()}>
+                          <Building2 size={13} />
+                          {campaign.salesforceAccountSyncStatus === "COMPLETED"
+                            ? campaign.salesforceAccountMemberCount + " Account members"
+                            : campaign.salesforceAccountSyncStatus === "NOT_ENABLED"
+                              ? "Accounts as Campaign Members disabled"
+                              : campaign.salesforceAccountSyncStatus === "FAILED" || campaign.salesforceAccountSyncStatus === "PARTIAL"
+                                ? "Account sync needs attention"
+                                : "Account sync not checked"}
+                        </span>
+                      )}
                       <div className="saved-campaign-action-row">
                         {isCalling ? (
                           <button
