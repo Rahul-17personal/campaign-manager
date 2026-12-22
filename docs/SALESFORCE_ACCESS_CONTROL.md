@@ -56,6 +56,8 @@ If the feature is disabled, Campaign Manager still shows the parent Accounts der
 
 The Salesforce Campaign Details page will then show both Contact and Account records in its Campaign Members related list. Opportunity creation can use each associated Salesforce Account ID as `Opportunity.AccountId`; this feature associates the Accounts but does not create Opportunities automatically.
 
+The connected Salesforce user also needs permission to create CampaignMember records (and field-level Create access to `CampaignMember.AccountId`). The Campaign Manager sync checks the object/field describe response before attempting Account member creation.
+
 ## Campaign lifecycle and deletion
 
 ### Status changes
