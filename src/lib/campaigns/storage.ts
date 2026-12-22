@@ -100,6 +100,9 @@ export type LocalCampaign = {
   status: "DRAFT" | "READY" | "FAILED";
   salesforceSyncStatus: "PENDING" | "IN_PROGRESS" | "PARTIAL" | "COMPLETED" | "FAILED";
   salesforceCampaignId: string | null;
+  salesforceAccountSyncStatus?: "NOT_CHECKED" | "NOT_ENABLED" | "COMPLETED" | "PARTIAL" | "FAILED";
+  salesforceAccountSyncError?: string | null;
+  salesforceAccountMemberCount?: number;
   salesforceCreateAttemptedAt: string | null;
   salesforceSyncError: string | null;
   salesforceSyncedAt: string | null;
@@ -158,6 +161,9 @@ async function readStore(): Promise<LocalCampaignStore> {
       campaign.channel ??= "EMAIL";
       campaign.emailSendStatus ??= "NOT_STARTED";
       campaign.emailSendStartedAt ??= null;
+      campaign.salesforceAccountSyncStatus ??= "NOT_CHECKED";
+      campaign.salesforceAccountSyncError ??= null;
+      campaign.salesforceAccountMemberCount ??= 0;
       for (const contact of campaign.contacts) {
         contact.accountName ??= null;
         contact.accountIndustry ??= null;
