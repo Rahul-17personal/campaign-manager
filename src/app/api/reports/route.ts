@@ -588,6 +588,7 @@ export async function GET(request: NextRequest) {
         salesforceOnlyCampaignCount: externalRows.length,
         salesforceCampaignsAvailable: salesforceCampaignWarning === null,
         warning: salesforceCampaignWarning,
+        accountRollupWarning,
         userMetadataWarning,
       },
       summary: {
