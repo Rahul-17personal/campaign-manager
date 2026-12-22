@@ -1177,34 +1177,47 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
             <div className="selection-action-heading">
               <div>
                 <div className="section-kicker"><Users size={14} /> STEP 03 · CONTACT SELECTION</div>
-                <h2>{selected.length.toLocaleString()} Contacts selected</h2>
-                <p>{autoSelecting
-                  ? "Searching subsequent Salesforce pages for the first 10 non-engaged Contacts..."
-                  : "Default: first 10 non-engaged Contacts in Salesforce name order. You can change the selection manually below."}</p>
+                <h2>Review your contact audience</h2>
+                <p className="selection-heading-summary">
+                  <strong>{selected.length.toLocaleString()}</strong> Contacts selected
+                  <span className="selection-heading-divider">·</span>
+                  {autoSelecting
+                    ? "Finding the first 10 non-engaged Contacts across Salesforce pages…"
+                    : "The first 10 non-engaged Contacts are selected by default. Adjust the selection in the list below."}
+                </p>
               </div>
-
+              <span className="selection-manual-badge">Manual selection enabled</span>
             </div>
-            <p className="eligibility-policy-note">
-              Eligibility excludes Contacts with logged email, call or other task activity within the selected {filters.lookbackDays}-day engagement window. Calling additionally requires Salesforce MobilePhone and an explicitly false Do Not Call flag.
-            </p>
+            <div className="eligibility-policy-note">
+              <span className="eligibility-policy-icon"><Activity size={15} /></span>
+              <span><strong>Eligibility rules</strong> exclude Contacts with logged email, call or other task activity within the last {filters.lookbackDays} days. Calling also requires a Salesforce MobilePhone number and Do Not Call = false.</span>
+            </div>
             <div className="selection-summary-grid">
-              <div className="selection-summary-item">
-                <small>Selected</small>
+              <div className="selection-summary-item selected-summary">
+                <div className="selection-summary-top">
+                  <span className="selection-summary-icon"><Users size={15} /></span>
+                  <small>Selected contacts</small>
+                </div>
                 <strong>{selected.length.toLocaleString()}</strong>
-                <span>Manual selection is enabled</span>
+                <span>Ready for channel eligibility checks</span>
               </div>
-              <div className="selection-summary-item">
-                <small>Email eligible</small>
+              <div className="selection-summary-item email-summary">
+                <div className="selection-summary-top">
+                  <span className="selection-summary-icon"><Mail size={15} /></span>
+                  <small>Email eligible</small>
+                </div>
                 <strong>{emailEligibility ? emailEligibility.eligibleIds.length.toLocaleString() : "—"}</strong>
-                <span>{emailEligibility ? `Excluded: ${emailEligibility.excluded.length}` : "Run email eligibility check"}</span>
+                <span>{emailEligibility ? `${emailEligibility.excluded.length.toLocaleString()} excluded from email` : "Run the email eligibility check below"}</span>
               </div>
-              <div className="selection-summary-item">
-                <small>Calling eligible</small>
+              <div className="selection-summary-item calling-summary">
+                <div className="selection-summary-top">
+                  <span className="selection-summary-icon"><Phone size={15} /></span>
+                  <small>Calling eligible</small>
+                </div>
                 <strong>{callEligibility ? callEligibility.eligibleIds.length.toLocaleString() : "—"}</strong>
-                <span>{callEligibility ? `Excluded: ${callEligibility.excluded.length}` : "Run calling eligibility check"}</span>
+                <span>{callEligibility ? `${callEligibility.excluded.length.toLocaleString()} excluded from calling` : "Run the calling eligibility check below"}</span>
               </div>
             </div>
-            
           </section>
           <section className="results-card">
             <div className="results-heading"><div><div className="section-kicker"><Building2 size={14} /> SALESFORCE RESULTS</div><h2>Contacts in selected Accounts</h2><p>{selectedAccountIds.length} selected Accounts · {result.contacts.length.toLocaleString()} of {result.totalSize.toLocaleString()} matching Contacts loaded</p></div><div className="result-tools">
