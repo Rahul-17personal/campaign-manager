@@ -34,6 +34,7 @@ type SavedCampaign = {
   salesforceCampaignId: string | null;
   salesforceSyncError: string | null;
   contactCount: number;
+  associatedAccountCount: number;
   emailAcceptedCount: number;
   emailFailedCount: number;
   emailSkippedCount: number;
@@ -226,6 +227,7 @@ export function SavedCampaignsWorkspace({
                         <h3><Link className="saved-campaign-title-link" href={"/campaigns/" + encodeURIComponent(campaign.id)}>{campaign.name}<ArrowRight size={13} /></Link></h3>
                         <div className="saved-campaign-meta">
                           <span><Users size={12} /> {campaign.contactCount} Contacts</span>
+                          <span><Building2 size={12} /> {campaign.associatedAccountCount} Accounts</span>
                           <span><Users size={12} /> {campaign.createdBy} · {campaign.ownerRoleName}</span>
                           <span><Clock3 size={12} /> {new Date(campaign.createdAt).toLocaleString()}</span>
                           {isCalling ? (
