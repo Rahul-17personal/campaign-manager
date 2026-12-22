@@ -27,8 +27,17 @@ type CampaignContact = {
   callAttemptedAt: string | null;
   callResult: string | null;
 };
+type CampaignAccount = {
+  salesforceAccountId: string;
+  accountName: string;
+  accountIndustry: string | null;
+  contactCount: number;
+  salesforceUrl: string;
+};
 type Campaign = {
   id: string; name: string; channel: "EMAIL" | "CALL"; status: string;
+  associatedAccountCount: number;
+  associatedAccounts: CampaignAccount[];
   team: string | null; campaignType: string | null; description: string;
   createdAt: string; updatedAt: string; lookbackDays: number;
   filters: Record<string, unknown>; regions: string[]; industries: string[];
@@ -135,6 +144,7 @@ export function CampaignDetailsWorkspace() {
 
           <div className="campaign-detail-stats">
             <article><small>Total contacts</small><strong>{campaign.contactCount}</strong><Users size={16} /></article>
+            <article><small>Associated Accounts</small><strong>{campaign.associatedAccountCount}</strong><Building2 size={16} /></article>
             {isEmail ? <>
               <article><small>Ready to send</small><strong>{campaign.emailReadyCount}</strong><Mail size={16} /></article>
               <article><small>Accepted</small><strong>{campaign.emailAcceptedCount}</strong><CheckCircle2 size={16} /></article>
@@ -159,6 +169,40 @@ export function CampaignDetailsWorkspace() {
               <div><small>Engagement lookback</small><strong>{campaign.lookbackDays} days</strong></div>
             </div>
             {campaign.salesforceSyncError && <div className="campaign-detail-warning"><XCircle size={15} />{campaign.salesforceSyncError}</div>}
+          </section>
+
+          <section className="campaign-detail-card">
+            <div className="campaign-detail-card-heading">
+              <div>
+                <span className="section-kicker">ACCOUNT COVERAGE</span>
+                <h2>Accounts associated with this campaign</h2>
+                <p>{campaign.associatedAccountCount} unique Salesforce Accounts derived automatically from {campaign.contactCount} campaign Contacts</p>
+              </div>
+              <span className="campaign-account-count"><Building2 size={14} /> {campaign.associatedAccountCount} Accounts</span>
+            </div>
+            {campaign.associatedAccounts.length ? (
+              <div className="campaign-associated-accounts">
+                {campaign.associatedAccounts.map((account) => (
+                  <article key={account.salesforceAccountId} className="campaign-associated-account">
+                    <span className="campaign-associated-account-icon"><Building2 size={17} /></span>
+                    <div className="campaign-associated-account-main">
+                      <strong>{account.accountName}</strong>
+                      <small>{account.accountIndustry || "Industry not specified"} · {account.contactCount} {account.contactCount === 1 ? "Contact" : "Contacts"}</small>
+                      <small className="campaign-account-id">Salesforce Account · {account.salesforceAccountId}</small>
+                    </div>
+                    <a href={account.salesforceUrl} target="_blank" rel="noreferrer" className="campaign-account-link">
+                      Open Account <ExternalLink size={12} />
+                    </a>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="campaign-no-accounts">
+                <Building2 size={18} />
+                <div><strong>No parent Accounts found</strong><small>Some selected Contacts are not linked to a Salesforce Account. Link them to an Account in Salesforce and refresh this campaign.</small></div>
+              </div>
+            )}
+            <p className="campaign-detail-footnote">Each parent Account is included once, even when several campaign Contacts belong to the same Account. Opportunity creation can use this Account's Salesforce ID as Opportunity.AccountId.</p>
           </section>
 
           <section className="campaign-detail-card">
