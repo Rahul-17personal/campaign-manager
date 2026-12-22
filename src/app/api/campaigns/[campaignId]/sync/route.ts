@@ -201,9 +201,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
         if (!accountIdField) {
           accountSyncStatus = "NOT_ENABLED";
           accountSyncError = 'Salesforce "Accounts as Campaign Members" is not enabled. Enable it in Salesforce Setup → Campaign Settings to add parent Accounts as Campaign Members.';
-        } else if (!accountIdField.createable) {
+        } else if (!campaignMemberDescribe.createable || !accountIdField.createable) {
           accountSyncStatus = "FAILED";
-          accountSyncError = "CampaignMember.AccountId is available, but the connected Salesforce user does not have permission to create Account Campaign Members.";
+          accountSyncError = "CampaignMember.AccountId is available, but the connected Salesforce user does not have Campaign Member Create permission.";
         } else {
           const accountIds = associatedAccounts.map((account) => account.salesforceAccountId);
           const existingAccountMembers = await client.queryAllPages<SfRecord>(
