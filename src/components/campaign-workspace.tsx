@@ -151,6 +151,12 @@ type CampaignSyncResult = {
   syncedCount: number;
   failedCount: number;
   alreadyPresentCount: number;
+  selectedAccountCount: number;
+  syncedAccountCount: number;
+  failedAccountCount: number;
+  alreadyPresentAccountCount: number;
+  accountSyncStatus: "NOT_CHECKED" | "NOT_ENABLED" | "COMPLETED" | "PARTIAL" | "FAILED";
+  accountSyncError: string | null;
   message: string;
 };
 
@@ -1480,7 +1486,9 @@ export function CampaignWorkspace({ username, salesforceUserId }: { username: st
               {campaignSyncResult && (
                 <div className={campaignSyncResult.failedCount ? "campaign-sync-result partial" : "campaign-sync-result"}>
                   <strong>{campaignSyncResult.message}</strong>
-                  <span>{campaignSyncResult.syncedCount} synced · {campaignSyncResult.failedCount} failed · {campaignSyncResult.alreadyPresentCount} already existed in Salesforce</span>
+                  <span>{campaignSyncResult.syncedCount} Contacts synced · {campaignSyncResult.failedCount} failed · {campaignSyncResult.alreadyPresentCount} already existed in Salesforce</span>
+                  <span>{campaignSyncResult.syncedAccountCount} of {campaignSyncResult.selectedAccountCount} Accounts added · {campaignSyncResult.alreadyPresentAccountCount} already existed</span>
+                  {campaignSyncResult.accountSyncError && <small className="campaign-sync-account-warning">{campaignSyncResult.accountSyncError}</small>}
                   <small>Salesforce Campaign ID: {campaignSyncResult.salesforceCampaignId}</small>
                 </div>
               )}
