@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiCampaignUser } from "@/lib/auth/api-user";
 import { getLocalCampaign, deleteLocalCampaign, type LocalCampaignContact } from "@/lib/campaigns/storage";
-import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
+import { SalesforceClient, SalesforceApiError, type SfRecord } from "@/lib/salesforce/client";
+import { log } from "@/lib/logger";
 import { soqlLiteral } from "@/lib/salesforce/field-map";
 
 export const runtime = "nodejs";
@@ -102,19 +103,47 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   }
 
   const { campaignId } = await context.params;
+  let salesforceDeleted = false;
   try {
     const local = await getLocalCampaign(campaignId, auth.user.salesforceOrgId, auth.access.visibility);
     const client = await SalesforceClient.forUser(auth.user.id);
     const describe = await client.describeObject("Campaign");
 
-    if (local?.salesforceCampaignId) {
+    if (local?.salesforceCampaignId || !local) {
       if (!describe.deletable) {
         return NextResponse.json({
-          error: "Salesforce does not grant this user Delete access to Campaign. Ask your Salesforce administrator for Campaign Delete permission and Marketing User access.",
+          error: "Salesforce does not grant this user Delete access to Campaign. Also verify that the Marketing User checkbox is enabled on the Salesforce User record.",
+          requirement: "Campaign Delete permission + Marketing User",
         }, { status: 403 });
       }
-      // Delete Salesforce first. Keep the local copy if Salesforce rejects the delete.
+
+      // Campaign deletion has an additional Salesforce user-level requirement:
+      // the user must be marked as a Marketing User, even if the profile is an admin.
+      try {
+        const currentUser = await client.query<SfRecord>(
+          "SELECT Id, UserPermissionsMarketingUser FROM User WHERE Id = " + soqlLiteral(auth.user.salesforceUserId) + " LIMIT 1",
+        );
+        if (currentUser.records[0]?.UserPermissionsMarketingUser === false) {
+          return NextResponse.json({
+            error: "Salesforce blocked campaign deletion because Marketing User is not enabled for this account. In Salesforce Setup, open the user record for " + (auth.user.salesforceUsername ?? "this account") + " and enable the Marketing User checkbox, then retry.",
+            requirement: "UserPermissionsMarketingUser = true",
+          }, { status: 403 });
+        }
+      } catch (permissionCheckError) {
+        // Let the actual delete request be authoritative if this org restricts reading
+        // the user-level checkbox; Salesforce will return its exact DML error below.
+        log("warn", "Could not pre-check Salesforce Marketing User flag before campaign delete", {
+          salesforceUserId: auth.user.salesforceUserId,
+          error: permissionCheckError instanceof Error ? permissionCheckError.message : "Marketing User flag query failed.",
+        });
+      }
+    }
+
+    if (local?.salesforceCampaignId) {
+      // Delete Salesforce first. Keep the local copy if Salesforce rejects deletion.
       await client.deleteRecord("Campaign", local.salesforceCampaignId);
+      salesforceDeleted = true;
+
       const deleted = await deleteLocalCampaign(
         local.id,
         auth.user.salesforceOrgId,
@@ -123,9 +152,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
       if (!deleted) {
         return NextResponse.json({
-          error: "The Salesforce Campaign was deleted, but its local Campaign Manager copy could not be removed. Refresh and retry local cleanup.",
+          error: "Salesforce deleted the Campaign, but Campaign Manager could not remove its local copy. The remote deletion is complete; refresh and retry local cleanup.",
           salesforceDeleted: true,
-        }, { status: 502 });
+        }, { status: 500 });
       }
       return NextResponse.json({
         deleted: true,
@@ -154,18 +183,16 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     if (!/^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/.test(campaignId)) {
       return NextResponse.json({ error: "Campaign was not found in Campaign Manager or Salesforce." }, { status: 404 });
     }
-    if (!describe.deletable) {
-      return NextResponse.json({
-        error: "Salesforce does not grant this user Delete access to Campaign. Ask your Salesforce administrator for Campaign Delete permission and Marketing User access.",
-      }, { status: 403 });
-    }
+
     const visible = await client.query<SfRecord>(
       "SELECT Id, Name FROM Campaign WHERE Id = " + soqlLiteral(campaignId) + " LIMIT 1",
     );
     if (!visible.records.length) {
       return NextResponse.json({ error: "Salesforce Campaign was not found or is not visible to this administrator." }, { status: 404 });
     }
+
     await client.deleteRecord("Campaign", campaignId);
+    salesforceDeleted = true;
     return NextResponse.json({
       deleted: true,
       salesforceDeleted: true,
@@ -173,9 +200,36 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       message: "Salesforce Campaign deleted.",
     });
   } catch (error) {
+    const salesforceError = error instanceof SalesforceApiError ? error : null;
+    const code = salesforceError?.code ?? null;
+    let message = error instanceof Error ? error.message : "Campaign could not be deleted.";
+    let status = salesforceError && salesforceError.status >= 400 && salesforceError.status < 500
+      ? salesforceError.status
+      : 502;
+
+    if (code === "INSUFFICIENT_ACCESS_OR_READONLY" || code === "INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY") {
+      message = "Salesforce rejected the delete. Confirm that the connected user has the Marketing User checkbox enabled, Campaign Delete permission, and access to this Campaign. Salesforce detail: " + message;
+      status = 403;
+    } else if (code === "DELETE_FAILED" || code === "CANNOT_DELETE_ENTITY") {
+      message = "Salesforce cannot delete this Campaign while a dependent record or marketing asset still references it. Remove the dependency in Salesforce and retry. Salesforce detail: " + message;
+      status = 409;
+    } else if (code === "ENTITY_IS_DELETED") {
+      message = "This Salesforce Campaign is already deleted. Refresh the Reports page; if a local copy remains, contact the administrator to clean up the stale Campaign Manager record.";
+      status = 404;
+    }
+
+    log("error", "Campaign deletion failed", {
+      campaignId,
+      salesforceDeleted,
+      salesforceStatus: salesforceError?.status ?? null,
+      salesforceErrorCode: code,
+      error: error instanceof Error ? error.message : "Unknown campaign deletion error.",
+    });
+
     return NextResponse.json({
-      error: error instanceof Error ? error.message : "Campaign could not be deleted.",
-      salesforceDeleted: false,
-    }, { status: 502 });
+      error: message,
+      salesforceErrorCode: code,
+      salesforceDeleted,
+    }, { status });
   }
 }
