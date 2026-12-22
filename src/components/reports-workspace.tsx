@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle, BarChart3, Download, Printer, Trash2,
-  FileSpreadsheet, Mail, Phone, RefreshCw, Search, ShieldCheck, Target, Users, XCircle, BriefcaseBusiness,
+  FileSpreadsheet, Mail, Phone, RefreshCw, Search, ShieldCheck, Target, Users, XCircle, BriefcaseBusiness, Building2,
 } from "lucide-react";
 
 type RangeKey = "7d" | "30d" | "90d" | "all";
@@ -113,6 +113,7 @@ type ReportsData = {
     callingCampaignCount: number;
     otherCampaignCount: number;
     totalContacts: number;
+    accountsReachedOut: number;
     totalOpportunities: number;
     openOpportunities: number;
     closedWonOpportunities: number;
@@ -381,6 +382,12 @@ export function ReportsWorkspace({ username }: { username: string }) {
                   <small>Linked opportunities</small>
                   <strong>{number(summary.totalOpportunities)}</strong>
                   <em>{number(summary.closedWonOpportunities)} Closed Won · {number(summary.openOpportunities)} Open · {number(summary.closedLostOpportunities)} Closed Lost</em>
+                </article>
+                <article className="reports-kpi-card">
+                  <span className="reports-kpi-icon green"><Building2 size={17} /></span>
+                  <small>Accounts reached out</small>
+                  <strong>{number(summary.accountsReachedOut)}</strong>
+                  <em>Unique Accounts across the selected campaign scope</em>
                 </article>
               </div>
 
