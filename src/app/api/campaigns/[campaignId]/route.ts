@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const associatedAccounts = deriveCampaignAccounts(campaign.contacts).map((account) => ({
       ...account,
-      salesforceUrl: auth.user.salesforceInstanceUrl.replace(/\\/+$/, "")
+      salesforceUrl: auth.user.salesforceInstanceUrl.replace(/\/+$/, "")
         + "/lightning/r/Account/" + account.salesforceAccountId + "/view",
     }));
     const contacts = campaign.contacts.map((contact) => ({
