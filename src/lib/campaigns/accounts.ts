@@ -35,13 +35,17 @@ export function deriveCampaignAccounts(
 
     accounts.set(accountId, {
       salesforceAccountId: accountId,
-      accountName: contact.accountName?.trim() || "Unnamed Salesforce Account",
+      accountName: contact.accountName?.trim() || "",
       accountIndustry: contact.accountIndustry?.trim() || null,
       contactCount: 1,
     });
   }
 
-  return [...accounts.values()].sort((a, b) =>
+  const summaries = [...accounts.values()];
+  for (const account of summaries) {
+    if (!account.accountName) account.accountName = "Unnamed Salesforce Account";
+  }
+  return summaries.sort((a, b) =>
     a.accountName.localeCompare(b.accountName) || a.salesforceAccountId.localeCompare(b.salesforceAccountId),
   );
 }
