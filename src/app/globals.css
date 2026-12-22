@@ -4719,3 +4719,256 @@ input,select,textarea{
   .discover-content .step-indicator .step-item small{font-size:8px!important}
   .discover-content .step-indicator .step-line{flex-basis:7px!important;width:7px!important;min-width:7px!important}
 }
+
+
+/* =========================================================
+   Contact selection — cohesive Step 03 review panel
+   ========================================================= */
+.discover-content .selection-action-panel{
+  position:relative!important;
+  display:grid!important;
+  gap:16px!important;
+  margin:0 0 17px!important;
+  padding:22px 24px!important;
+  border:1px solid #e9e5f2!important;
+  border-radius:18px!important;
+  background:
+    radial-gradient(ellipse at 100% 0%,rgba(237,60,157,.045),transparent 34%),
+    linear-gradient(120deg,#fff 0%,#fdfcff 62%,#fbf9ff 100%)!important;
+  box-shadow:0 9px 26px rgba(35,24,86,.045)!important;
+}
+.discover-content .selection-action-heading{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:16px!important;
+}
+.discover-content .selection-action-heading>div{min-width:0}
+.discover-content .selection-action-heading .section-kicker{
+  display:inline-flex!important;
+  align-items:center!important;
+  gap:7px!important;
+  margin:0 0 8px!important;
+  color:#8a62cc!important;
+  font-size:8px!important;
+  font-weight:850!important;
+  letter-spacing:1.3px!important;
+}
+.discover-content .selection-action-heading h2{
+  margin:0!important;
+  color:#191346!important;
+  font:750 21px/1.2 'Outfit','DM Sans',sans-serif!important;
+  letter-spacing:-.55px!important;
+}
+.discover-content .selection-action-heading .selection-heading-summary{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+  gap:5px!important;
+  margin:7px 0 0!important;
+  color:#817b99!important;
+  font-size:10px!important;
+  line-height:1.55!important;
+}
+.discover-content .selection-heading-summary strong{
+  color:#5e42c4!important;
+  font-size:11px!important;
+  font-weight:850!important;
+}
+.discover-content .selection-heading-divider{color:#c0b9d2;padding:0 2px}
+.selection-manual-badge{
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  gap:6px;
+  padding:7px 10px;
+  border:1px solid #e5dcf7;
+  border-radius:99px;
+  background:#f6f1ff;
+  color:#7852c4;
+  font-size:8px;
+  font-weight:800;
+  white-space:nowrap;
+}
+.selection-manual-badge:before{
+  content:"";
+  width:6px;height:6px;
+  border-radius:50%;
+  background:#8b5be0;
+  box-shadow:0 0 0 3px rgba(139,91,224,.12);
+}
+.discover-content .eligibility-policy-note{
+  display:flex!important;
+  align-items:center!important;
+  gap:10px!important;
+  margin:0!important;
+  padding:10px 13px!important;
+  border:1px solid #eee7fa!important;
+  border-radius:11px!important;
+  background:#f8f5ff!important;
+  color:#766f91!important;
+  font-size:9px!important;
+  font-weight:450!important;
+  line-height:1.55!important;
+}
+.eligibility-policy-note strong{
+  color:#5d478e;
+  font-weight:800;
+}
+.eligibility-policy-icon{
+  display:grid;
+  place-items:center;
+  flex:0 0 30px;
+  width:30px;height:30px;
+  border-radius:9px;
+  background:#eee7ff;
+  color:#8754d4;
+}
+.discover-content .selection-summary-grid{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:11px!important;
+  margin:0!important;
+}
+.discover-content .selection-summary-item{
+  position:relative;
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:6px!important;
+  min-width:0!important;
+  min-height:106px;
+  padding:13px 15px!important;
+  overflow:hidden;
+  border:1px solid transparent!important;
+  border-radius:13px!important;
+  background:#f8f7fc!important;
+}
+.discover-content .selection-summary-item:after{
+  content:"";
+  position:absolute;
+  top:0;left:0;right:0;
+  height:3px;
+  background:#9a80de;
+}
+.discover-content .selection-summary-item.selected-summary{
+  border-color:#e7defb!important;
+  background:#f7f3ff!important;
+}
+.discover-content .selection-summary-item.selected-summary:after{background:#8d62dc}
+.discover-content .selection-summary-item.email-summary{
+  border-color:#dfe7ff!important;
+  background:#f2f5ff!important;
+}
+.discover-content .selection-summary-item.email-summary:after{background:#5878ee}
+.discover-content .selection-summary-item.calling-summary{
+  border-color:#dff2e4!important;
+  background:#f0fbf2!important;
+}
+.discover-content .selection-summary-item.calling-summary:after{background:#48bd70}
+.selection-summary-top{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+}
+.selection-summary-icon{
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:27px;height:27px;
+  border-radius:8px;
+  background:#fff;
+  color:#8258d0;
+  box-shadow:0 2px 7px rgba(36,26,84,.045);
+}
+.email-summary .selection-summary-icon{color:#5272df}
+.calling-summary .selection-summary-icon{color:#3eaa65}
+.discover-content .selection-summary-item small{
+  color:#6d6689!important;
+  font-size:9px!important;
+  font-weight:750!important;
+}
+.discover-content .selection-summary-item strong{
+  margin:1px 0 0!important;
+  color:#191346!important;
+  font:750 25px/1 'Outfit','DM Sans',sans-serif!important;
+  letter-spacing:-.55px!important;
+}
+.discover-content .selection-summary-item span:last-child{
+  color:#8b85a2!important;
+  font-size:8px!important;
+  line-height:1.45!important;
+}
+
+/* Keep the Salesforce results toolbar neat and aligned with the cards above. */
+.discover-content .results-card{
+  overflow:hidden;
+  border:1px solid #e9e5f2!important;
+  border-radius:18px!important;
+  background:#fff!important;
+  box-shadow:0 9px 26px rgba(35,24,86,.045)!important;
+}
+.discover-content .results-heading{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:20px!important;
+  padding:19px 22px!important;
+  border-bottom:1px solid #efedf5!important;
+  background:linear-gradient(100deg,#fff,#fcfbff)!important;
+}
+.discover-content .results-heading>div:first-child{min-width:210px}
+.discover-content .results-heading h2{
+  margin:6px 0 4px!important;
+  color:#191346!important;
+  font:700 18px 'Outfit','DM Sans',sans-serif!important;
+  letter-spacing:-.35px!important;
+}
+.discover-content .results-heading p{
+  margin:0!important;
+  color:#8a84a0!important;
+  font-size:9px!important;
+  line-height:1.5!important;
+}
+.discover-content .result-tools{
+  display:flex!important;
+  align-items:flex-end!important;
+  gap:8px!important;
+  max-width:100%!important;
+  min-width:0!important;
+}
+.discover-content .result-primary-actions{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  flex-wrap:wrap!important;
+  gap:7px!important;
+}
+.discover-content .result-primary-actions button{
+  min-height:36px!important;
+  padding:0 11px!important;
+  border-radius:9px!important;
+  font-size:9px!important;
+  font-weight:750!important;
+}
+.discover-content .result-secondary-tools{gap:7px!important}
+.discover-content .result-secondary-tools .search-box{width:190px!important}
+@media(max-width:1100px){
+  .discover-content .results-heading{flex-direction:column!important;align-items:stretch!important}
+  .discover-content .result-tools{width:100%!important;align-items:stretch!important;flex-direction:column!important}
+  .discover-content .result-primary-actions{justify-content:flex-start!important}
+  .discover-content .result-secondary-tools{justify-content:flex-start!important}
+}
+@media(max-width:760px){
+  .discover-content .selection-action-panel{gap:13px!important;padding:17px 15px!important}
+  .discover-content .selection-action-heading{align-items:flex-start!important;flex-direction:column!important}
+  .selection-manual-badge{align-self:flex-start}
+  .discover-content .eligibility-policy-note{align-items:flex-start!important;font-size:8px!important}
+  .discover-content .selection-summary-grid{grid-template-columns:1fr!important;gap:8px!important}
+  .discover-content .selection-summary-item{min-height:88px!important}
+  .discover-content .results-heading{padding:16px!important}
+  .discover-content .result-primary-actions{display:grid!important;grid-template-columns:1fr 1fr!important}
+  .discover-content .result-primary-actions .change-accounts-button{grid-column:1/-1}
+  .discover-content .result-primary-actions button{width:100%!important;white-space:normal!important}
+  .discover-content .result-secondary-tools .search-box{width:100%!important;flex:1}
+}
