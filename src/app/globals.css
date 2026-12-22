@@ -4543,3 +4543,179 @@ input,select,textarea{
   .login-assurance{justify-content:flex-start!important}
   .login-aside-footer{flex-direction:column;align-items:flex-start}
 }
+
+
+/* =========================================================
+   Discovery hero visibility fix
+   Overrides the legacy navy discovery art-direction rules.
+   ========================================================= */
+.content-wrap.discover-content > .page-heading,
+.discover-content .page-heading{
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  flex-wrap:nowrap!important;
+  gap:clamp(18px,3vw,42px)!important;
+  min-height:142px!important;
+  padding:27px 32px!important;
+  border:1px solid #e9e2f5!important;
+  border-radius:21px!important;
+  background:
+    radial-gradient(ellipse at 92% 8%,rgba(237,60,157,.10),transparent 34%),
+    radial-gradient(ellipse at 55% 120%,rgba(69,104,245,.09),transparent 42%),
+    linear-gradient(112deg,#f2edff 0%,#edf2ff 62%,#fff0f8 100%)!important;
+  box-shadow:0 12px 30px rgba(35,24,86,.055)!important;
+}
+.discover-content .page-heading:after{
+  border-color:rgba(128,89,199,.12)!important;
+  box-shadow:0 0 0 35px rgba(128,89,199,.025),0 0 0 75px rgba(128,89,199,.018)!important;
+}
+.discover-content .page-heading>div:first-child{
+  position:relative!important;
+  z-index:2!important;
+  min-width:0!important;
+  flex:1 1 auto!important;
+}
+.discover-content .page-heading .eyebrow{
+  color:#8155cf!important;
+  font-size:9px!important;
+  font-weight:850!important;
+  letter-spacing:1.6px!important;
+}
+.discover-content .page-heading h1{
+  margin:0!important;
+  color:#171044!important;
+  font-family:'Outfit','DM Sans',sans-serif!important;
+  font-size:clamp(29px,2.4vw,38px)!important;
+  font-weight:750!important;
+  line-height:1.08!important;
+  letter-spacing:-1.25px!important;
+}
+.discover-content .page-heading .subtitle{
+  max-width:760px!important;
+  margin:9px 0 0!important;
+  color:#787294!important;
+  font-size:12px!important;
+  line-height:1.65!important;
+}
+.discover-content .step-indicator{
+  position:relative!important;
+  z-index:3!important;
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:center!important;
+  flex-wrap:nowrap!important;
+  gap:5px!important;
+  width:max-content!important;
+  max-width:100%!important;
+  min-width:0!important;
+  padding:8px!important;
+  border:1px solid #e8e2f2!important;
+  border-radius:15px!important;
+  background:rgba(255,255,255,.86)!important;
+  box-shadow:0 6px 16px rgba(41,30,93,.055)!important;
+  backdrop-filter:blur(12px);
+}
+.discover-content .step-indicator .step-item{
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:7px!important;
+  width:auto!important;
+  height:auto!important;
+  min-width:0!important;
+  padding:6px 8px!important;
+  border:1px solid transparent!important;
+  border-radius:10px!important;
+  background:transparent!important;
+  color:#746d91!important;
+  white-space:nowrap!important;
+}
+.discover-content .step-indicator .step-item b{
+  display:grid!important;
+  place-items:center!important;
+  flex:0 0 30px!important;
+  width:30px!important;
+  min-width:30px!important;
+  height:30px!important;
+  padding:0!important;
+  border:0!important;
+  border-radius:50%!important;
+  background:#f0edfa!important;
+  color:#776b9d!important;
+  font:800 10px 'Outfit',sans-serif!important;
+  line-height:1!important;
+}
+.discover-content .step-indicator .step-item small{
+  display:block!important;
+  flex:0 0 auto!important;
+  width:auto!important;
+  height:auto!important;
+  padding:0!important;
+  margin:0!important;
+  color:#736d8e!important;
+  font-size:10px!important;
+  font-weight:750!important;
+  line-height:1.2!important;
+  white-space:nowrap!important;
+}
+.discover-content .step-indicator .step-item.step-active{
+  border-color:#eadff7!important;
+  background:#fff0f8!important;
+}
+.discover-content .step-indicator .step-item.step-active b{
+  background:#ed3c9d!important;
+  color:#fff!important;
+  box-shadow:0 4px 10px rgba(237,60,157,.19)!important;
+}
+.discover-content .step-indicator .step-item.step-active small{color:#bd2c83!important}
+.discover-content .step-indicator .step-line{
+  display:block!important;
+  flex:0 0 18px!important;
+  width:18px!important;
+  min-width:18px!important;
+  height:1px!important;
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+  background:#ddd6ed!important;
+}
+@media(max-width:1050px){
+  .discover-content .page-heading{
+    gap:15px!important;
+    padding:23px 24px!important;
+  }
+  .discover-content .step-indicator{gap:3px!important;padding:6px!important}
+  .discover-content .step-indicator .step-item{gap:5px!important;padding:5px!important}
+  .discover-content .step-indicator .step-item b{flex-basis:27px!important;width:27px!important;min-width:27px!important;height:27px!important}
+  .discover-content .step-indicator .step-item small{font-size:9px!important}
+  .discover-content .step-indicator .step-line{flex-basis:12px!important;width:12px!important;min-width:12px!important}
+}
+@media(max-width:760px){
+  .discover-content .page-heading{
+    flex-direction:column!important;
+    align-items:flex-start!important;
+    gap:17px!important;
+    min-height:0!important;
+    padding:22px 19px!important;
+  }
+  .discover-content .step-indicator{
+    align-self:flex-start!important;
+    width:auto!important;
+    max-width:100%!important;
+    overflow-x:auto!important;
+  }
+  .discover-content .step-indicator .step-item small{font-size:9px!important}
+}
+@media(max-width:430px){
+  .discover-content .step-indicator{width:100%!important;justify-content:space-between!important}
+  .discover-content .step-indicator .step-item{gap:4px!important;padding:4px!important}
+  .discover-content .step-indicator .step-item b{flex-basis:25px!important;width:25px!important;min-width:25px!important;height:25px!important}
+  .discover-content .step-indicator .step-item small{font-size:8px!important}
+  .discover-content .step-indicator .step-line{flex-basis:7px!important;width:7px!important;min-width:7px!important}
+}
