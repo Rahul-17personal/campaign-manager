@@ -1578,7 +1578,7 @@
 .reports-context-strip>div{display:flex;align-items:center;gap:7px;color:#59729a;font-size:9px;font-weight:700}
 .reports-context-strip>div svg{color:#4773d7}
 .reports-context-strip>small{color:#98a3b2;font-size:8px}
-.reports-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.reports-kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .reports-kpi-card{position:relative;display:grid;gap:7px;min-width:0;padding:15px 16px;border:1px solid #e5ebf4;border-radius:10px;background:#fff;box-shadow:0 3px 12px rgba(26,45,75,.025)}
 .reports-kpi-icon{width:31px;height:31px;display:grid;place-items:center;border-radius:9px}
 .reports-kpi-icon.blue{background:#edf2ff;color:#315eea}
@@ -3355,3 +3355,66 @@ html,body{background:#f7f9fd;color:#14213d}
   font-size:9px;
   line-height:1.55;
 }
+
+
+/* Opportunity visibility in the campaign register. */
+.reports-opportunity-details{margin-top:6px;min-width:170px}
+.reports-opportunity-details>summary{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  color:#315eea;
+  cursor:pointer;
+  font-size:7px;
+  font-weight:850;
+  list-style:none;
+}
+.reports-opportunity-details>summary::-webkit-details-marker{display:none}
+.reports-opportunity-details>summary::before{content:"+";font-size:11px;font-weight:900}
+.reports-opportunity-details[open]>summary::before{content:"−"}
+.reports-opportunity-list{
+  display:grid;
+  gap:5px;
+  min-width:230px;
+  max-height:230px;
+  overflow:auto;
+  margin-top:7px;
+  padding:7px;
+  border:1px solid #e5ebf4;
+  border-radius:9px;
+  background:#fbfcff;
+}
+.reports-opportunity-item{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:9px;
+  padding:7px;
+  border:1px solid #edf1f6;
+  border-radius:7px;
+  background:#fff;
+  text-decoration:none;
+}
+.reports-opportunity-item:hover{border-color:#cad8f5;background:#f7f9ff}
+.reports-opportunity-item-main{display:grid;gap:3px;min-width:0}
+.reports-opportunity-item-main strong{
+  overflow:hidden;
+  color:#344963;
+  font-size:8px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.reports-opportunity-item-main small{color:#8a98aa;font-size:7px}
+.reports-opportunity-outcome{
+  flex:none;
+  padding:4px 6px;
+  border-radius:99px;
+  background:#eef3ff;
+  color:#526fb4;
+  font-size:6px;
+  font-weight:900;
+  white-space:nowrap;
+}
+.reports-opportunity-outcome.closed-won{background:#eaf7ef;color:#28764d}
+.reports-opportunity-outcome.closed-lost{background:#fff0ef;color:#a94e48}
+.reports-opportunity-outcome.open{background:#fff6e7;color:#956b2b}
