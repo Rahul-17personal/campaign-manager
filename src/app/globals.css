@@ -3433,3 +3433,51 @@ html,body{background:#f7f9fd;color:#14213d}
 @media(max-width:480px){
   .reports-kpi-grid{grid-template-columns:1fr}
 }
+
+
+/* Clickable report KPI cards provide drill-down into the campaign register. */
+button.reports-kpi-card{
+  width:100%;
+  border:1px solid rgba(85,124,221,.16);
+  color:inherit;
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease,background .16s ease;
+}
+button.reports-kpi-card:hover{
+  transform:translateY(-2px);
+  border-color:rgba(135,169,255,.7);
+  box-shadow:0 9px 22px rgba(19,43,98,.18);
+}
+button.reports-kpi-card:focus-visible{
+  outline:3px solid rgba(123,165,255,.75);
+  outline-offset:3px;
+}
+button.reports-kpi-card.is-selected{
+  border-color:#8fb1ff;
+  box-shadow:inset 0 0 0 1px rgba(180,204,255,.45),0 0 0 2px rgba(137,171,255,.22);
+  background:rgba(255,255,255,.08);
+}
+.reports-table-tools{display:flex;align-items:center;gap:9px}
+.reports-filter-clear{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-height:31px;
+  padding:0 9px;
+  border:1px solid #dce5f3;
+  border-radius:8px;
+  background:#fff;
+  color:#526987;
+  font-size:9px;
+  font-weight:800;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.reports-filter-clear:hover{border-color:#aebfe0;background:#f7f9ff;color:#315eea}
+#campaign-register{scroll-margin-top:145px}
+@media(max-width:760px){
+  .reports-table-tools{width:100%;flex-wrap:wrap}
+  .reports-filter-clear{min-height:34px}
+}
