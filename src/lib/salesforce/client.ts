@@ -6,6 +6,36 @@ import { refreshSalesforceToken } from "@/lib/auth/salesforce-oauth";
 export type SfRecord = Record<string, unknown> & { Id: string };
 export type SalesforceQueryResponse<T> = { records: T[]; totalSize: number; done: boolean; nextRecordsUrl?: string };
 
+export class SalesforceApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string | null,
+    public readonly details: string,
+  ) {
+    super(details || `Salesforce API request failed (${status}).`);
+    this.name = "SalesforceApiError";
+  }
+}
+
+function salesforceErrorDetails(status: number, raw: string): SalesforceApiError {
+  let code: string | null = null;
+  let messages: string[] = [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const entries = Array.isArray(parsed) ? parsed : [parsed];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== "object") continue;
+      const record = entry as Record<string, unknown>;
+      if (typeof record.errorCode === "string") code = code ? code + ", " + record.errorCode : record.errorCode;
+      if (typeof record.message === "string" && record.message.trim()) messages.push(record.message.trim());
+    }
+  } catch {
+    if (raw.trim()) messages.push(raw.trim());
+  }
+  const details = [...new Set(messages)].join(" | ") || `Salesforce API request failed (${status}).`;
+  return new SalesforceApiError(status, code, details.slice(0, 1200));
+}
+
 export class SalesforceClient {
   private accessToken: string;
   private constructor(private readonly instanceUrl: string, accessToken: string) {
@@ -38,9 +68,14 @@ export class SalesforceClient {
       headers: { Authorization: `Bearer ${this.accessToken}`, "Content-Type": "application/json", ...init.headers },
       cache: "no-store",
     });
-    if (response.status === 401) throw new Error("Salesforce authorization expired. Please sign in again.");
-    if (response.status === 403) throw new Error("Salesforce denied this query. Check your object and field permissions.");
-    if (!response.ok) throw new Error(`Salesforce API error (${response.status}): ${(await response.text()).slice(0, 400)}`);
+    if (!response.ok) {
+      const raw = await response.text();
+      const failure = salesforceErrorDetails(response.status, raw);
+      if (response.status === 401) {
+        throw new SalesforceApiError(401, failure.code, "Salesforce authorization expired. Please sign in again. " + failure.details);
+      }
+      throw failure;
+    }
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
