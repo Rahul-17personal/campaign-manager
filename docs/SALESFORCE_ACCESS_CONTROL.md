@@ -58,6 +58,25 @@ The Salesforce Campaign Details page will then show both Contact and Account rec
 
 The connected Salesforce user also needs permission to create CampaignMember records (and field-level Create access to `CampaignMember.AccountId`). The Campaign Manager sync checks the object/field describe response before attempting Account member creation.
 
+### Automatically cover Contacts added directly in Salesforce
+
+The Campaign Manager sync handles Contacts selected in this application. To apply the same rule when a user adds a Contact to a Campaign directly in Salesforce, create a Salesforce **record-triggered Flow** on Campaign Member:
+
+1. In Setup → Flows, create a **Record-Triggered Flow** on **Campaign Member**.
+2. Trigger when a record is **created**. Set an entry condition: `ContactId Is Null = False`. Use an after-save flow (Actions and Related Records).
+3. Add **Get Records** on Contact where `Id = $Record.ContactId`; store the Contact's `AccountId`.
+4. Add a Decision: continue only when the Contact's `AccountId` is not null.
+5. Add **Get Records** on Campaign Member where both `CampaignId = $Record.CampaignId` and `AccountId = Contact.AccountId`.
+6. If no matching Account Campaign Member exists, add **Create Records** for Campaign Member and set:
+   - `CampaignId = $Record.CampaignId`
+   - `AccountId = Contact.AccountId`
+7. Save and activate the Flow.
+
+The duplicate check prevents multiple Account Campaign Members when multiple Contacts from the same Account are added to one Campaign. The Flow's entry condition excludes Account Campaign Members (their ContactId is null), preventing the Flow from triggering recursively on the Account record it creates. Test with one Contact, then a second Contact from the same Account, and confirm the Campaign has one Contact Member per Contact and one Account Member for that Account.
+
+Salesforce documents record-triggered automation that creates Campaign Members and supports Campaign Member as a Flow object. See [Salesforce's automatic Campaign Member Flow example](https://help.salesforce.com/s/articleView?id=000388103&language=en_US&type=1) and [CampaignMember object reference](https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html).
+
+
 ## Campaign lifecycle and deletion
 
 ### Status changes
