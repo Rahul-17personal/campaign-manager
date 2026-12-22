@@ -581,6 +581,8 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 <ul>
                   <li>Period filtering is based on campaign creation date, not email send date or call date.</li>
                   <li>Campaign recipient totals count memberships. A Contact in two campaigns is counted twice.</li>
+                  <li>Opportunity counts include records whose Primary Campaign Source is this Campaign or whose Account belongs to the Campaign audience. The same Opportunity can appear against more than one Campaign when Accounts are shared.</li>
+                  <li>Closed Won / Closed Lost are classified using Salesforce Opportunity IsWon and IsClosed values, so custom Stage labels are handled correctly. These are linked-opportunity counts, not Salesforce Campaign Influence attribution.</li>
                   <li>“Accepted by Outlook” confirms the connector action was accepted; it does not prove inbox delivery.</li>
                   <li>Campaign status changes update Salesforce. Selecting Completed records the local completion date as Salesforce Campaign End Date.</li><li>Only Campaign Manager administrators can delete campaigns; synced records are deleted in Salesforce and the local campaign register.</li><li>The campaign register combines Campaign Manager batches with Salesforce Campaign records. Linked records are de-duplicated by Salesforce Campaign ID.</li><li>Salesforce-native campaign members, sent and response totals come from Salesforce Campaign summary fields; email acceptance and calling outcomes are only tracked for actions executed through Campaign Manager.</li>
                 </ul>
