@@ -43,6 +43,9 @@ type Campaign = {
   filters: Record<string, unknown>; regions: string[]; industries: string[];
   countries: string[]; states: string[]; timeZones: string[]; hqRegions: string[];
   salesforceSyncStatus: string; salesforceCampaignId: string | null;
+  salesforceAccountSyncStatus: string;
+  salesforceAccountSyncError: string | null;
+  salesforceAccountMemberCount: number;
   salesforceSyncError: string | null; salesforceSyncedAt: string | null;
   emailSendStatus: string; emailSendStartedAt: string | null;
   contactCount: number; emailAcceptedCount: number; emailFailedCount: number;
@@ -164,11 +167,13 @@ export function CampaignDetailsWorkspace() {
               <div><small>Team</small><strong>{campaign.team || "—"}</strong></div>
               <div><small>Campaign type</small><strong>{campaign.campaignType || "—"}</strong></div>
               <div><small>Salesforce Campaign ID</small><strong className="mono">{campaign.salesforceCampaignId || "Not synced yet"}</strong></div>
+              <div><small>Account Campaign Members</small><strong>{campaign.salesforceAccountSyncStatus === "NOT_ENABLED" ? "Feature not enabled" : campaign.salesforceAccountSyncStatus === "COMPLETED" ? campaign.salesforceAccountMemberCount + " Accounts synced" : prettyStatus(campaign.salesforceAccountSyncStatus)}</strong></div>
               <div><small>Last Salesforce sync</small><strong>{dateTime(campaign.salesforceSyncedAt)}</strong></div>
               <div><small>Send status</small><strong>{prettyStatus(campaign.emailSendStatus)}</strong></div>
               <div><small>Engagement lookback</small><strong>{campaign.lookbackDays} days</strong></div>
             </div>
             {campaign.salesforceSyncError && <div className="campaign-detail-warning"><XCircle size={15} />{campaign.salesforceSyncError}</div>}
+            {campaign.salesforceAccountSyncError && <div className="campaign-detail-warning"><XCircle size={15} />{campaign.salesforceAccountSyncError}</div>}
           </section>
 
           <section className="campaign-detail-card">
