@@ -198,7 +198,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
       "Cadence status", "Cadence run count", "Cadence max runs", "Next cadence run",
     ];
     const rows = visibleCampaigns.map((campaign) => [
-      campaign.name, campaign.source, campaign.channel, campaign.team, campaign.ownerName, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount, campaign.accountCount, campaign.opportunitySummary.total, campaign.opportunitySummary.open, campaign.opportunitySummary.closedWon, campaign.opportunitySummary.closedLost, campaign.salesforceMetrics.contacts, campaign.salesforceMetrics.leads, campaign.salesforceMetrics.responses, campaign.salesforceMetrics.numberSent, campaign.opportunities.map((opportunity) => opportunity.name + " " + opportunity.stageName).join(" "), campaign.opportunitySummary.total,
+      campaign.name, campaign.source, campaign.channel, campaign.team, campaign.ownerName, campaign.createdBy, campaign.createdByUsername ?? "", campaign.createdAt, campaign.contactCount, campaign.accountCount, campaign.opportunitySummary.total, campaign.opportunitySummary.open, campaign.opportunitySummary.closedWon, campaign.opportunitySummary.closedLost, campaign.salesforceMetrics.contacts, campaign.salesforceMetrics.leads, campaign.salesforceMetrics.responses, campaign.salesforceMetrics.numberSent,
       campaign.email.accepted, campaign.email.failed, campaign.email.skipped, campaign.email.uncertain,
       campaign.calling.completed, campaign.calling.failed, campaign.salesforceMetrics.status ?? "", campaign.salesforceMetrics.endDate ?? "", campaign.salesforceSyncStatus,
       campaign.cadence?.status ?? "", campaign.cadence?.runCount ?? "", campaign.cadence?.maxRuns ?? "",
@@ -378,7 +378,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </article>
                 <article className="reports-kpi-card">
                   <span className="reports-kpi-icon violet"><BriefcaseBusiness size={17} /></span>
-                  <small>Account-linked opportunities</small>
+                  <small>Linked opportunities</small>
                   <strong>{number(summary.totalOpportunities)}</strong>
                   <em>{number(summary.closedWonOpportunities)} Closed Won · {number(summary.openOpportunities)} Open · {number(summary.closedLostOpportunities)} Closed Lost</em>
                 </article>
