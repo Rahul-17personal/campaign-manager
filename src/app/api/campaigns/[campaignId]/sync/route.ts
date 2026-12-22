@@ -7,6 +7,7 @@ import {
   type LocalCampaign,
 } from "@/lib/campaigns/storage";
 import { MAX_CAMPAIGN_CONTACTS } from "@/lib/campaigns/limits";
+import { deriveCampaignAccounts } from "@/lib/campaigns/accounts";
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { soqlIn, soqlLiteral } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
@@ -180,6 +181,98 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const successfulIds = new Set(memberByContact.keys());
     const failedIds = contactIds.filter((id) => !successfulIds.has(id));
+
+    // A Contact Campaign Member does not create an Account Campaign Member.
+    // Where Salesforce's "Accounts as Campaign Members" feature is enabled,
+    // explicitly add each distinct parent Account exactly once.
+    const associatedAccounts = deriveCampaignAccounts(campaign.contacts);
+    let accountSyncStatus: NonNullable<LocalCampaign["salesforceAccountSyncStatus"]> =
+      associatedAccounts.length ? "NOT_CHECKED" : "COMPLETED";
+    let accountSyncError: string | null = null;
+    let syncedAccountCount = 0;
+    let alreadyPresentAccountCount = 0;
+    const accountCreationErrors = new Map<string, string>();
+
+    if (associatedAccounts.length) {
+      try {
+        const campaignMemberDescribe = await client.describeObject("CampaignMember");
+        const accountIdField = campaignMemberDescribe.fields.find((field) => field.name === "AccountId");
+
+        if (!accountIdField) {
+          accountSyncStatus = "NOT_ENABLED";
+          accountSyncError = 'Salesforce "Accounts as Campaign Members" is not enabled. Enable it in Salesforce Setup → Campaign Settings to add parent Accounts as Campaign Members.';
+        } else if (!accountIdField.createable) {
+          accountSyncStatus = "FAILED";
+          accountSyncError = "CampaignMember.AccountId is available, but the connected Salesforce user does not have permission to create Account Campaign Members.";
+        } else {
+          const accountIds = associatedAccounts.map((account) => account.salesforceAccountId);
+          const existingAccountMembers = await client.queryAllPages<SfRecord>(
+            "SELECT Id, AccountId FROM CampaignMember WHERE CampaignId = " + soqlLiteral(salesforceCampaignId)
+              + " AND AccountId IN " + soqlIn(accountIds),
+            MAX_CAMPAIGN_CONTACTS,
+          );
+          const accountMemberByAccount = new Map<string, string>();
+          for (const member of existingAccountMembers) {
+            if (typeof member.AccountId === "string" && typeof member.Id === "string") {
+              accountMemberByAccount.set(member.AccountId, member.Id);
+            }
+          }
+          alreadyPresentAccountCount = accountMemberByAccount.size;
+
+          const missingAccountIds = accountIds.filter((id) => !accountMemberByAccount.has(id));
+          for (let offset = 0; offset < missingAccountIds.length; offset += MAX_CAMPAIGN_CONTACTS) {
+            const batch = missingAccountIds.slice(offset, offset + MAX_CAMPAIGN_CONTACTS);
+            const results = await client.createRecords<CompositeSaveResult>(
+              "CampaignMember",
+              batch.map((accountId) => ({
+                CampaignId: salesforceCampaignId,
+                AccountId: accountId,
+              })),
+            );
+            results.forEach((result, resultIndex) => {
+              if (result.success && result.id) return;
+              accountCreationErrors.set(batch[resultIndex], errorText(result));
+            });
+          }
+
+          const verifiedAccountMembers = await client.queryAllPages<SfRecord>(
+            "SELECT Id, AccountId FROM CampaignMember WHERE CampaignId = " + soqlLiteral(salesforceCampaignId)
+              + " AND AccountId IN " + soqlIn(accountIds),
+            MAX_CAMPAIGN_CONTACTS,
+          );
+          accountMemberByAccount.clear();
+          for (const member of verifiedAccountMembers) {
+            if (typeof member.AccountId === "string" && typeof member.Id === "string") {
+              accountMemberByAccount.set(member.AccountId, member.Id);
+            }
+          }
+
+          syncedAccountCount = accountMemberByAccount.size;
+          const failedAccountIds = accountIds.filter((id) => !accountMemberByAccount.has(id));
+          accountSyncStatus = failedAccountIds.length === 0
+            ? "COMPLETED"
+            : syncedAccountCount > 0
+              ? "PARTIAL"
+              : "FAILED";
+          accountSyncError = failedAccountIds.length
+            ? failedAccountIds.length + " Account Campaign Member(s) could not be verified in Salesforce. "
+              + failedAccountIds.map((id) => accountCreationErrors.get(id) ?? id).join("; ").slice(0, 700)
+            : null;
+        }
+      } catch (error) {
+        accountSyncStatus = "FAILED";
+        accountSyncError = error instanceof Error
+          ? error.message
+          : "Salesforce Account Campaign Members could not be created or verified.";
+        log("warn", "Campaign Account Member sync failed while Contact sync continued", {
+          campaignId,
+          salesforceCampaignId,
+          accountCount: associatedAccounts.length,
+          error: accountSyncError,
+        });
+      }
+    }
+
     const syncStatus: LocalCampaign["salesforceSyncStatus"] = failedIds.length === 0
       ? "COMPLETED"
       : successfulIds.size > 0
@@ -193,6 +286,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const updatedCampaign = await updateLocalCampaign(campaign.id, auth.user.salesforceOrgId, auth.access.visibility, (current) => ({
       ...current,
       salesforceCampaignId,
+      salesforceAccountSyncStatus: accountSyncStatus,
+      salesforceAccountSyncError: accountSyncError,
+      salesforceAccountMemberCount: syncedAccountCount,
       salesforceSyncStatus: syncStatus,
       salesforceSyncError: syncError,
       salesforceSyncedAt: syncedAt,
@@ -221,6 +317,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       requestedContacts: contactIds.length,
       syncedContacts: successfulIds.size,
       failedContacts: failedIds.length,
+      requestedAccounts: associatedAccounts.length,
+      syncedAccounts: syncedAccountCount,
+      alreadyPresentAccounts: alreadyPresentAccountCount,
+      accountSyncStatus,
+      accountSyncError,
     });
 
     return NextResponse.json({
@@ -231,6 +332,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       syncedCount: successfulIds.size,
       failedCount: failedIds.length,
       alreadyPresentCount: existingMembers.length,
+      selectedAccountCount: associatedAccounts.length,
+      syncedAccountCount,
+      failedAccountCount: Math.max(0, associatedAccounts.length - syncedAccountCount),
+      alreadyPresentAccountCount,
+      accountSyncStatus,
+      accountSyncError,
       failed: failedIds.map((id) => ({
         contactId: id,
         reason: creationErrors.get(id) ?? "Salesforce Campaign Member could not be verified.",
