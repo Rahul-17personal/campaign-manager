@@ -91,6 +91,7 @@ export async function GET(request: NextRequest) {
         salesforceCampaignId: campaign.salesforceCampaignId,
         salesforceSyncError: campaign.salesforceSyncError,
         contactCount: campaign.contacts.length,
+        associatedAccountCount: new Set(campaign.contacts.map((contact) => contact.salesforceAccountId).filter((id): id is string => Boolean(id))).size,
         emailAcceptedCount: campaign.contacts.filter((contact) => contact.emailSendStatus === "ACCEPTED").length,
         emailFailedCount: campaign.contacts.filter((contact) => contact.emailSendStatus === "FAILED").length,
         emailSkippedCount: campaign.contacts.filter((contact) => contact.emailSendStatus === "SKIPPED").length,
