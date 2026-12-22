@@ -4,6 +4,7 @@ import { getLocalCampaign, deleteLocalCampaign, type LocalCampaignContact } from
 import { SalesforceClient, SalesforceApiError, type SfRecord } from "@/lib/salesforce/client";
 import { log } from "@/lib/logger";
 import { soqlLiteral } from "@/lib/salesforce/field-map";
+import { deriveCampaignAccounts } from "@/lib/campaigns/accounts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
     );
     if (!campaign) return NextResponse.json({ error: "Campaign was not found." }, { status: 404 });
 
+    const associatedAccounts = deriveCampaignAccounts(campaign.contacts).map((account) => ({
+      ...account,
+      salesforceUrl: auth.user.salesforceInstanceUrl.replace(/\\/+$/, "")
+        + "/lightning/r/Account/" + account.salesforceAccountId + "/view",
+    }));
     const contacts = campaign.contacts.map((contact) => ({
       id: contact.salesforceContactId,
       accountId: contact.salesforceAccountId,
@@ -71,6 +77,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
         emailSendStatus: campaign.emailSendStatus ?? "NOT_STARTED",
         emailSendStartedAt: campaign.emailSendStartedAt,
         contactCount: contacts.length,
+        associatedAccountCount: associatedAccounts.length,
+        associatedAccounts,
         emailAcceptedCount: count((contact) => contact.emailSendStatus === "ACCEPTED"),
         emailFailedCount: count((contact) => contact.emailSendStatus === "FAILED"),
         emailSkippedCount: count((contact) => contact.emailSendStatus === "SKIPPED"),
