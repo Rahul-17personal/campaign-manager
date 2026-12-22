@@ -193,10 +193,10 @@ async function loadSalesforceCampaigns(
 async function loadSalesforceCampaignAccountCounts(
   client: SalesforceClient,
   campaignIds: string[],
-): Promise<{ counts: Map<string, number>; truncated: boolean }> {
+): Promise<{ accountIds: Map<string, Set<string>>; truncated: boolean }> {
   const accountIdsByCampaign = new Map<string, Set<string>>();
   let truncated = false;
-  if (!campaignIds.length) return { counts: new Map(), truncated: false };
+  if (!campaignIds.length) return { accountIds: new Map(), truncated: false };
 
   const memberDescribe = await client.describeObject("CampaignMember");
   const supportsAccountCampaignMembers = memberDescribe.fields.some((field) => field.name === "AccountId");
@@ -226,10 +226,7 @@ async function loadSalesforceCampaignAccountCounts(
     }
   }
 
-  return {
-    counts: new Map([...accountIdsByCampaign.entries()].map(([campaignId, accountIds]) => [campaignId, accountIds.size])),
-    truncated,
-  };
+  return { accountIds: accountIdsByCampaign, truncated };
 }
 
 function salesforceMetrics(snapshot: SalesforceCampaignSnapshot | undefined, localFields?: Record<string, unknown>) {
@@ -432,7 +429,10 @@ export async function GET(request: NextRequest) {
         createdAt: snapshot?.createdAt ?? campaign.createdAt,
         updatedAt: snapshot?.updatedAt ?? campaign.updatedAt,
         contactCount: Math.max(contacts.length, metrics.members),
-        accountCount: new Set(contacts.map((contact) => contact.salesforceAccountId).filter((id): id is string => Boolean(id))).size,
+        accountCount: new Set([
+          ...contacts.map((contact) => contact.salesforceAccountId).filter((id): id is string => Boolean(id)),
+          ...(snapshot ? [...(salesforceCampaignAccountIds.get(snapshot.id) ?? [])] : []),
+        ]).size,
         salesforceMetrics: metrics,
         email: {
           accepted: isEmail ? count(contacts, (contact) => contact.emailSendStatus === "ACCEPTED") : 0,
@@ -470,11 +470,11 @@ export async function GET(request: NextRequest) {
     const externalSalesforceCampaignIds = salesforceCampaigns
       .filter((campaign) => !localSalesforceIds.has(campaign.id))
       .map((campaign) => campaign.id);
-    let nativeAccountCounts = new Map<string, number>();
+    let salesforceCampaignAccountIds = new Map<string, Set<string>>();
     let accountRollupWarning: string | null = null;
     try {
       const accountRollup = await loadSalesforceCampaignAccountCounts(salesforce, externalSalesforceCampaignIds);
-      nativeAccountCounts = accountRollup.counts;
+      salesforceCampaignAccountIds = accountRollup.accountIds;
       if (accountRollup.truncated) {
         accountRollupWarning = "At least one Campaign Member query reached the 50,000-record cap; some Salesforce-native campaign Account totals may be partial.";
       }
@@ -507,7 +507,7 @@ export async function GET(request: NextRequest) {
           createdAt: campaign.createdAt,
           updatedAt: campaign.updatedAt,
           contactCount: metrics.members,
-          accountCount: nativeAccountCounts.get(campaign.id) ?? 0,
+          accountCount: salesforceCampaignAccountIds.get(campaign.id)?.size ?? 0,
           salesforceMetrics: metrics,
           email: emptyEmailStats(),
           calling: emptyCallingStats(),
