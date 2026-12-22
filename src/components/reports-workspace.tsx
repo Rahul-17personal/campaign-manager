@@ -129,7 +129,7 @@ type ReportsData = {
   };
   email: { accepted: number; failed: number; skipped: number; uncertain: number; sending: number; notSent: number };
   calling: { completed: number; failed: number; skipped: number; queued: number; inProgress: number; notStarted: number };
-  teams: Array<{ team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number }>;
+  teams: Array<{ team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number; opportunities: number; openOpportunities: number; closedWonOpportunities: number; closedLostOpportunities: number }>;
   campaigns: ReportCampaign[];
   dataNotes: string[];
 };
