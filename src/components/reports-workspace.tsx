@@ -9,6 +9,15 @@ import {
 
 type RangeKey = "7d" | "30d" | "90d" | "all";
 type CampaignStatus = "Planned" | "Pending" | "Completed";
+type KpiDrilldown = "campaigns" | "recipients" | "emails" | "calls" | "opportunities" | "accounts";
+const KPI_LABELS: Record<KpiDrilldown, string> = {
+  campaigns: "All campaigns",
+  recipients: "Campaign recipients",
+  emails: "Emails accepted",
+  calls: "Calls completed",
+  opportunities: "Linked opportunities",
+  accounts: "Accounts reached out",
+};
 type ReportCampaign = {
   id: string;
   name: string;
@@ -153,6 +162,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
+  const [activeKpi, setActiveKpi] = useState<KpiDrilldown | null>(null);
   const [busyCampaignId, setBusyCampaignId] = useState<string | null>(null);
 
   const loadReport = useCallback(async () => {
@@ -182,13 +192,32 @@ export function ReportsWorkspace({ username }: { username: string }) {
   }, [data, team, owner]);
 
   const visibleCampaigns = useMemo(() => {
+    if (!data) return [];
     const term = query.trim().toLowerCase();
-    if (!data || !term) return data?.campaigns ?? [];
-    return data.campaigns.filter((campaign) =>
-      [campaign.name, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "", campaign.ownerName, campaign.channel, campaign.campaignType ?? "", campaign.salesforceMetrics.status ?? "", campaign.source]
-        .some((value) => value.toLowerCase().includes(term)),
-    );
-  }, [data, query]);
+    return data.campaigns.filter((campaign) => {
+      const matchesKpi = !activeKpi
+        || activeKpi === "campaigns"
+        || (activeKpi === "recipients" && campaign.contactCount > 0)
+        || (activeKpi === "emails" && campaign.email.accepted > 0)
+        || (activeKpi === "calls" && campaign.calling.completed > 0)
+        || (activeKpi === "opportunities" && campaign.opportunitySummary.total > 0)
+        || (activeKpi === "accounts" && campaign.accountCount > 0);
+      const matchesSearch = !term || [
+        campaign.name, campaign.team, campaign.createdBy, campaign.createdByUsername ?? "",
+        campaign.ownerName, campaign.channel, campaign.campaignType ?? "",
+        campaign.salesforceMetrics.status ?? "", campaign.source,
+      ].some((value) => value.toLowerCase().includes(term));
+      return matchesKpi && matchesSearch;
+    });
+  }, [data, query, activeKpi]);
+
+  function selectKpi(kpi: KpiDrilldown) {
+    setActiveKpi(kpi);
+    setQuery("");
+    window.requestAnimationFrame(() => {
+      document.getElementById("campaign-register")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
   function exportCsv() {
     if (!data) return;
@@ -353,42 +382,42 @@ export function ReportsWorkspace({ username }: { username: string }) {
           ) : data && summary ? (
             <>
               <div className="reports-kpi-grid">
-                <article className="reports-kpi-card">
+                <button type="button" className={"reports-kpi-card" + (activeKpi === "campaigns" ? " is-selected" : "")} aria-pressed={activeKpi === "campaigns"} aria-label="Show all campaigns in the campaign register" onClick={() => selectKpi("campaigns")}>
                   <span className="reports-kpi-icon blue"><BarChart3 size={17} /></span>
                   <small>Campaigns created</small>
                   <strong>{number(summary.campaignCount)}</strong>
                   <em>{number(summary.campaignManagerCampaignCount)} Campaign Manager · {number(summary.salesforceOnlyCampaignCount)} Salesforce-native</em>
-                </article>
-                <article className="reports-kpi-card">
+                </button>
+                <button type="button" className={"reports-kpi-card" + (activeKpi === "recipients" ? " is-selected" : "")} aria-pressed={activeKpi === "recipients"} aria-label="Show campaigns with recipients" onClick={() => selectKpi("recipients")}>
                   <span className="reports-kpi-icon violet"><Users size={17} /></span>
                   <small>Campaign recipients</small>
                   <strong>{number(summary.totalContacts)}</strong>
                   <em>Salesforce Campaign Contact + Lead members; not unique people</em>
-                </article>
-                <article className="reports-kpi-card">
+                </button>
+                <button type="button" className={"reports-kpi-card" + (activeKpi === "emails" ? " is-selected" : "")} aria-pressed={activeKpi === "emails"} aria-label="Show campaigns with accepted emails" onClick={() => selectKpi("emails")}>
                   <span className="reports-kpi-icon green"><Mail size={17} /></span>
                   <small>Emails accepted</small>
                   <strong>{number(data.email.accepted)}</strong>
                   <em>{number(data.email.failed)} failed · {number(data.email.uncertain)} uncertain</em>
-                </article>
-                <article className="reports-kpi-card">
+                </button>
+                <button type="button" className={"reports-kpi-card" + (activeKpi === "calls" ? " is-selected" : "")} aria-pressed={activeKpi === "calls"} aria-label="Show campaigns with completed calls" onClick={() => selectKpi("calls")}>
                   <span className="reports-kpi-icon amber"><Phone size={17} /></span>
                   <small>Calls completed</small>
                   <strong>{number(data.calling.completed)}</strong>
                   <em>{number(data.calling.failed)} failed · {number(data.calling.queued)} queued</em>
-                </article>
-                <article className="reports-kpi-card">
+                </button>
+                <button type="button" className={"reports-kpi-card" + (activeKpi === "opportunities" ? " is-selected" : "")} aria-pressed={activeKpi === "opportunities"} aria-label="Show campaigns with linked opportunities" onClick={() => selectKpi("opportunities")}>
                   <span className="reports-kpi-icon violet"><BriefcaseBusiness size={17} /></span>
                   <small>Linked opportunities</small>
                   <strong>{number(summary.totalOpportunities)}</strong>
                   <em>{number(summary.closedWonOpportunities)} Closed Won · {number(summary.openOpportunities)} Open · {number(summary.closedLostOpportunities)} Closed Lost</em>
-                </article>
-                <article className="reports-kpi-card">
+                </button>
+                <button type="button" className={"reports-kpi-card" + (activeKpi === "accounts" ? " is-selected" : "")} aria-pressed={activeKpi === "accounts"} aria-label="Show campaigns with associated Accounts" onClick={() => selectKpi("accounts")}>
                   <span className="reports-kpi-icon green"><Building2 size={17} /></span>
                   <small>Accounts reached out</small>
                   <strong>{number(summary.accountsReachedOut)}</strong>
                   <em>Unique Accounts across the selected campaign scope</em>
-                </article>
+                </button>
               </div>
 
               <div className="reports-section-grid">
@@ -471,10 +500,17 @@ export function ReportsWorkspace({ username }: { username: string }) {
                 </section>
               </div>
 
-              <section className="reports-card reports-campaign-table-card">
+              <section id="campaign-register" className="reports-card reports-campaign-table-card">
                 <div className="reports-card-heading reports-table-heading">
-                  <div><span className="section-kicker">CAMPAIGN REGISTER</span><h2>Campaign performance</h2><p>{number(visibleCampaigns.length)} of {number(data.campaigns.length)} campaigns</p></div>
-                  <label className="reports-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search campaign, team or channel" /></label>
+                  <div>
+                    <span className="section-kicker">CAMPAIGN REGISTER</span>
+                    <h2>Campaign performance</h2>
+                    <p>{number(visibleCampaigns.length)} of {number(data.campaigns.length)} campaigns{activeKpi ? " · " + KPI_LABELS[activeKpi] : ""}</p>
+                  </div>
+                  <div className="reports-table-tools">
+                    {activeKpi && <button type="button" className="reports-filter-clear" onClick={() => setActiveKpi(null)}>Clear KPI filter <XCircle size={12} /></button>}
+                    <label className="reports-search"><Search size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search campaign, team or channel" /></label>
+                  </div>
                 </div>
                 <div className="reports-table-wrap">
                   <table className="reports-table">
@@ -498,7 +534,7 @@ export function ReportsWorkspace({ username }: { username: string }) {
                                 <strong>{number(campaign.opportunitySummary.total)} total</strong>
                                 <small>{number(campaign.opportunitySummary.closedWon)} Closed Won · {number(campaign.opportunitySummary.open)} Open · {number(campaign.opportunitySummary.closedLost)} Closed Lost</small>
                                 {campaign.opportunities.length > 0 && (
-                                  <details className="reports-opportunity-details">
+                                  <details className="reports-opportunity-details" open={activeKpi === "opportunities"}>
                                     <summary>View opportunities</summary>
                                     <div className="reports-opportunity-list">
                                       {campaign.opportunities.map((opportunity) => (
