@@ -196,21 +196,29 @@ async function loadSalesforceCampaignAccountCounts(
 ): Promise<{ counts: Map<string, number>; truncated: boolean }> {
   const accountIdsByCampaign = new Map<string, Set<string>>();
   let truncated = false;
+  if (!campaignIds.length) return { counts: new Map(), truncated: false };
+
+  const memberDescribe = await client.describeObject("CampaignMember");
+  const supportsAccountCampaignMembers = memberDescribe.fields.some((field) => field.name === "AccountId");
+  const accountFieldSelect = supportsAccountCampaignMembers ? ", AccountId" : "";
+  const accountMemberFilter = supportsAccountCampaignMembers
+    ? " AND (AccountId != null OR Contact.AccountId != null)"
+    : " AND ContactId != null AND Contact.AccountId != null";
 
   for (let offset = 0; offset < campaignIds.length; offset += 100) {
     const batch = campaignIds.slice(offset, offset + 100);
     const members = await client.queryAllPages<SfRecord>(
-      "SELECT CampaignId, Contact.AccountId FROM CampaignMember"
-        + " WHERE CampaignId IN " + soqlIn(batch)
-        + " AND ContactId != null AND Contact.AccountId != null",
+      "SELECT CampaignId" + accountFieldSelect + ", Contact.AccountId FROM CampaignMember"
+        + " WHERE CampaignId IN " + soqlIn(batch) + accountMemberFilter,
       MAX_SALESFORCE_ROWS,
     );
     if (members.length >= MAX_SALESFORCE_ROWS) truncated = true;
 
     for (const member of members) {
       const campaignId = textField(member.CampaignId);
+      const directAccountId = supportsAccountCampaignMembers ? textField(member.AccountId) : null;
       const contact = relationship(member, "Contact");
-      const accountId = contact ? textField(contact.AccountId) : null;
+      const accountId = directAccountId ?? (contact ? textField(contact.AccountId) : null);
       if (!campaignId || !accountId) continue;
       const accountIds = accountIdsByCampaign.get(campaignId) ?? new Set<string>();
       accountIds.add(accountId);
