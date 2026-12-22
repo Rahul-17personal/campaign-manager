@@ -3418,3 +3418,18 @@ html,body{background:#f7f9fd;color:#14213d}
 .reports-opportunity-outcome.closed-won{background:#eaf7ef;color:#28764d}
 .reports-opportunity-outcome.closed-lost{background:#fff0ef;color:#a94e48}
 .reports-opportunity-outcome.open{background:#fff6e7;color:#956b2b}
+
+
+/* Six-card campaign summary: keep all KPIs on one balanced row on desktop. */
+.reports-kpi-grid{
+  grid-template-columns:repeat(6,minmax(0,1fr));
+}
+@media(max-width:1250px){
+  .reports-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .reports-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:480px){
+  .reports-kpi-grid{grid-template-columns:1fr}
+}
