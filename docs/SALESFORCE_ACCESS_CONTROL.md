@@ -44,6 +44,18 @@ The signed-in manager's Salesforce user must also be able to query the User reco
 
 Standard users do not need either Permission Set for personal campaign access. They remain scoped to their own campaigns.
 
+## Accounts as Campaign Members
+
+Campaign Manager derives a unique parent Account list from each campaign's selected Contacts by reading their Salesforce `Contact.AccountId`. During Salesforce sync, after Contact Campaign Members are verified, the app checks whether the connected org exposes the `CampaignMember.AccountId` field.
+
+If the Salesforce org has **Accounts as Campaign Members** enabled and the authenticated user can create CampaignMember Account records, Campaign Manager creates one Account Campaign Member for each distinct parent Account. Existing Account Campaign Members are checked first, so retries do not create duplicates.
+
+Enable **Accounts as Campaign Members** in Salesforce Setup → Campaign Settings. Salesforce documents that the CampaignMember `AccountId` field is available only when this org setting is enabled. See the [Salesforce guide to adding Accounts as Campaign Members](https://help.salesforce.com/s/articleView?id=sf.campaigns_account_campaign_member_add.htm&language=en_US&type=5) and the [CampaignMember object reference](https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-campaignmember.html).
+
+If the feature is disabled, Campaign Manager still shows the parent Accounts derived from the Contacts, but Salesforce sync reports that Account Campaign Members were not added. After enabling the feature and granting CampaignMember create access, use **Retry Account Sync** on the saved campaign. Contact Members are not duplicated during this retry.
+
+The Salesforce Campaign Details page will then show both Contact and Account records in its Campaign Members related list. Opportunity creation can use each associated Salesforce Account ID as `Opportunity.AccountId`; this feature associates the Accounts but does not create Opportunities automatically.
+
 ## Campaign lifecycle and deletion
 
 ### Status changes
