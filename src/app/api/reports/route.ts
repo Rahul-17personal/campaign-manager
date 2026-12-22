@@ -298,7 +298,7 @@ async function loadSalesforceOpportunities(
     await loadByRelationship("CampaignId", uniqueCampaignIds);
   }
 
-  const baseUrl = instanceUrl.replace(/\\/+$/, "");
+  const baseUrl = instanceUrl.replace(/\/+$/, "");
   return {
     opportunities: [...recordsById.values()].map((record) => {
       const id = textField(record.Id) ?? "";
@@ -494,9 +494,6 @@ export async function GET(request: NextRequest) {
     const teams = [...teamsSet].filter(Boolean).sort((a, b) => a.localeCompare(b));
 
     const localSalesforceIds = new Set(stored.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
-    const externalSalesforceCampaignIds = salesforceCampaigns
-      .filter((campaign) => !localSalesforceIds.has(campaign.id))
-      .map((campaign) => campaign.id);
     let salesforceCampaignAccountIds = new Map<string, Set<string>>();
     let accountRollupWarning: string | null = null;
     try {
