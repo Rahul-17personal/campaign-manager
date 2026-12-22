@@ -4,6 +4,11 @@ import { listLocalCampaigns, type LocalCampaign } from "@/lib/campaigns/storage"
 import { SalesforceClient, type SfRecord } from "@/lib/salesforce/client";
 import { soqlIn, soqlLiteral } from "@/lib/salesforce/field-map";
 import { log } from "@/lib/logger";
+import {
+  associateCampaignOpportunities,
+  summarizeCampaignOpportunities,
+  type OpportunityAssociationInput,
+} from "@/lib/campaigns/opportunities";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -229,6 +234,90 @@ async function loadSalesforceCampaignAccountCounts(
   return { accountIds: accountIdsByCampaign, truncated };
 }
 
+async function loadSalesforceOpportunities(
+  client: SalesforceClient,
+  accountIds: string[],
+  campaignIds: string[],
+  instanceUrl: string,
+): Promise<{ opportunities: OpportunityAssociationInput[]; truncated: boolean }> {
+  const uniqueAccountIds = [...new Set(accountIds)];
+  const uniqueCampaignIds = [...new Set(campaignIds)];
+  if (!uniqueAccountIds.length && !uniqueCampaignIds.length) {
+    return { opportunities: [], truncated: false };
+  }
+
+  const description = await client.describeObject("Opportunity");
+  const available = new Set(description.fields.map((field) => field.name));
+  const required = ["Id", "Name", "StageName", "IsClosed", "IsWon"];
+  const missing = required.filter((field) => !available.has(field));
+  if (missing.length) {
+    throw new Error("Salesforce Opportunity is missing readable fields: " + missing.join(", ") + ".");
+  }
+
+  const supportsAccountId = available.has("AccountId");
+  const supportsCampaignId = available.has("CampaignId");
+  if ((!supportsAccountId || !uniqueAccountIds.length) && (!supportsCampaignId || !uniqueCampaignIds.length)) {
+    throw new Error("No readable AccountId or CampaignId relationship is available on Salesforce Opportunity.");
+  }
+
+  const selected = [
+    ...required,
+    ...(supportsAccountId ? ["AccountId"] : []),
+    ...(supportsCampaignId ? ["CampaignId"] : []),
+    ...(available.has("CloseDate") ? ["CloseDate"] : []),
+  ];
+  const recordsById = new Map<string, SfRecord>();
+  let truncated = false;
+  const loadByRelationship = async (field: "AccountId" | "CampaignId", ids: string[]) => {
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const remaining = MAX_SALESFORCE_ROWS - recordsById.size;
+      if (remaining <= 0) {
+        truncated = true;
+        break;
+      }
+      const batch = ids.slice(offset, offset + 100);
+      const rows = await client.queryAllPages<SfRecord>(
+        "SELECT " + selected.join(", ") + " FROM Opportunity WHERE " + field
+          + " IN " + soqlIn(batch)
+          + (available.has("CloseDate") ? " ORDER BY CloseDate DESC NULLS LAST" : ""),
+        remaining,
+      );
+      for (const row of rows) {
+        const id = textField(row.Id);
+        if (id) recordsById.set(id, row);
+      }
+      if (rows.length >= remaining) {
+        truncated = true;
+        break;
+      }
+    }
+  };
+
+  if (supportsAccountId && uniqueAccountIds.length) await loadByRelationship("AccountId", uniqueAccountIds);
+  if (supportsCampaignId && uniqueCampaignIds.length && !truncated) {
+    await loadByRelationship("CampaignId", uniqueCampaignIds);
+  }
+
+  const baseUrl = instanceUrl.replace(/\\/+$/, "");
+  return {
+    opportunities: [...recordsById.values()].map((record) => {
+      const id = textField(record.Id) ?? "";
+      return {
+        id,
+        name: textField(record.Name) ?? "Unnamed Opportunity",
+        accountId: textField(record.AccountId),
+        campaignId: textField(record.CampaignId),
+        stageName: textField(record.StageName) ?? "Stage not set",
+        isClosed: record.IsClosed === true,
+        isWon: record.IsWon === true,
+        closeDate: textField(record.CloseDate),
+        salesforceUrl: baseUrl + "/lightning/r/Opportunity/" + id + "/view",
+      };
+    }),
+    truncated,
+  };
+}
+
 function salesforceMetrics(snapshot: SalesforceCampaignSnapshot | undefined, localFields?: Record<string, unknown>) {
   return {
     members: snapshot ? snapshot.numberOfContacts + snapshot.numberOfLeads : 0,
@@ -404,6 +493,32 @@ export async function GET(request: NextRequest) {
     }
     const teams = [...teamsSet].filter(Boolean).sort((a, b) => a.localeCompare(b));
 
+    const localSalesforceIds = new Set(stored.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
+    const externalSalesforceCampaignIds = salesforceCampaigns
+      .filter((campaign) => !localSalesforceIds.has(campaign.id))
+      .map((campaign) => campaign.id);
+    let salesforceCampaignAccountIds = new Map<string, Set<string>>();
+    let accountRollupWarning: string | null = null;
+    try {
+      // Query every visible Salesforce Campaign, including Campaign Manager
+      // campaigns already linked to Salesforce, so direct Account Members count.
+      const accountRollup = await loadSalesforceCampaignAccountCounts(
+        salesforce,
+        salesforceCampaigns.map((campaign) => campaign.id),
+      );
+      salesforceCampaignAccountIds = accountRollup.accountIds;
+      if (accountRollup.truncated) {
+        accountRollupWarning = "At least one Campaign Member query reached the 50,000-record cap; some campaign Account totals may be partial.";
+      }
+    } catch (error) {
+      accountRollupWarning = error instanceof Error
+        ? error.message
+        : "Salesforce Campaign Member Account relationships could not be loaded.";
+      log("warn", "Salesforce Campaign Account rollup could not be loaded", {
+        error: accountRollupWarning,
+      });
+    }
+
     const localRows = selectedLocal.map((campaign: LocalCampaign) => {
       const creator = users.get(campaign.ownerSalesforceUserId);
       const snapshot = salesforceCampaigns.find((item) => item.id === campaign.salesforceCampaignId);
@@ -429,6 +544,10 @@ export async function GET(request: NextRequest) {
         createdAt: snapshot?.createdAt ?? campaign.createdAt,
         updatedAt: snapshot?.updatedAt ?? campaign.updatedAt,
         contactCount: Math.max(contacts.length, metrics.members),
+        associatedAccountIds: [...new Set([
+          ...contacts.map((contact) => contact.salesforceAccountId).filter((id): id is string => Boolean(id)),
+          ...(snapshot ? [...(salesforceCampaignAccountIds.get(snapshot.id) ?? [])] : []),
+        ])],
         accountCount: new Set([
           ...contacts.map((contact) => contact.salesforceAccountId).filter((id): id is string => Boolean(id)),
           ...(snapshot ? [...(salesforceCampaignAccountIds.get(snapshot.id) ?? [])] : []),
@@ -466,26 +585,6 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    const localSalesforceIds = new Set(stored.map((campaign) => campaign.salesforceCampaignId).filter(Boolean));
-    const externalSalesforceCampaignIds = salesforceCampaigns
-      .filter((campaign) => !localSalesforceIds.has(campaign.id))
-      .map((campaign) => campaign.id);
-    let salesforceCampaignAccountIds = new Map<string, Set<string>>();
-    let accountRollupWarning: string | null = null;
-    try {
-      const accountRollup = await loadSalesforceCampaignAccountCounts(salesforce, externalSalesforceCampaignIds);
-      salesforceCampaignAccountIds = accountRollup.accountIds;
-      if (accountRollup.truncated) {
-        accountRollupWarning = "At least one Campaign Member query reached the 50,000-record cap; some Salesforce-native campaign Account totals may be partial.";
-      }
-    } catch (error) {
-      accountRollupWarning = error instanceof Error
-        ? error.message
-        : "Salesforce Campaign Member Account relationships could not be loaded.";
-      log("warn", "Salesforce Campaign Account rollup could not be loaded", {
-        error: accountRollupWarning,
-      });
-    }
     const externalRows = salesforceCampaigns
       .filter((campaign) => !localSalesforceIds.has(campaign.id))
       .map((campaign) => {
@@ -507,6 +606,7 @@ export async function GET(request: NextRequest) {
           createdAt: campaign.createdAt,
           updatedAt: campaign.updatedAt,
           contactCount: metrics.members,
+          associatedAccountIds: [...(salesforceCampaignAccountIds.get(campaign.id) ?? [])],
           accountCount: salesforceCampaignAccountIds.get(campaign.id)?.size ?? 0,
           salesforceMetrics: metrics,
           email: emptyEmailStats(),
@@ -517,8 +617,75 @@ export async function GET(request: NextRequest) {
         };
       });
 
-    const allCampaignRows = [...localRows, ...externalRows]
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const rowsWithAccountIds = [...localRows, ...externalRows];
+    const allAccountIds = [...new Set(rowsWithAccountIds.flatMap((campaign) => campaign.associatedAccountIds))];
+    const allSalesforceCampaignIds = [...new Set(rowsWithAccountIds
+      .map((campaign) => campaign.salesforceCampaignId)
+      .filter((id): id is string => Boolean(id)))];
+    let allOpportunityRecords: OpportunityAssociationInput[] = [];
+    let opportunityWarning: string | null = null;
+    let opportunityTruncated = false;
+    try {
+      const opportunityResult = await loadSalesforceOpportunities(
+        salesforce,
+        allAccountIds,
+        allSalesforceCampaignIds,
+        auth.user.salesforceInstanceUrl,
+      );
+      allOpportunityRecords = opportunityResult.opportunities;
+      opportunityTruncated = opportunityResult.truncated;
+      if (opportunityTruncated) {
+        opportunityWarning = "The Opportunity query reached the 50,000-record cap. Some campaign opportunity counts may be partial.";
+      }
+    } catch (error) {
+      opportunityWarning = error instanceof Error
+        ? error.message
+        : "Salesforce Opportunities could not be loaded.";
+      log("warn", "Salesforce Opportunity report query failed", {
+        salesforceUserId: auth.user.salesforceUserId,
+        error: opportunityWarning,
+      });
+    }
+
+    const opportunitiesByAccount = new Map<string, OpportunityAssociationInput[]>();
+    const opportunitiesByCampaign = new Map<string, OpportunityAssociationInput[]>();
+    for (const opportunity of allOpportunityRecords) {
+      if (opportunity.accountId) {
+        const accountItems = opportunitiesByAccount.get(opportunity.accountId) ?? [];
+        accountItems.push(opportunity);
+        opportunitiesByAccount.set(opportunity.accountId, accountItems);
+      }
+      if (opportunity.campaignId) {
+        const campaignItems = opportunitiesByCampaign.get(opportunity.campaignId) ?? [];
+        campaignItems.push(opportunity);
+        opportunitiesByCampaign.set(opportunity.campaignId, campaignItems);
+      }
+    }
+
+    const allCampaignRows = rowsWithAccountIds.map((campaign) => {
+      const candidates = new Map<string, OpportunityAssociationInput>();
+      if (campaign.salesforceCampaignId) {
+        for (const opportunity of opportunitiesByCampaign.get(campaign.salesforceCampaignId) ?? []) {
+          candidates.set(opportunity.id, opportunity);
+        }
+      }
+      for (const accountId of campaign.associatedAccountIds) {
+        for (const opportunity of opportunitiesByAccount.get(accountId) ?? []) {
+          candidates.set(opportunity.id, opportunity);
+        }
+      }
+      const opportunities = associateCampaignOpportunities(
+        campaign.associatedAccountIds,
+        campaign.salesforceCampaignId,
+        [...candidates.values()],
+      );
+      const { associatedAccountIds, ...campaignRow } = campaign;
+      return {
+        ...campaignRow,
+        opportunities,
+        opportunitySummary: summarizeCampaignOpportunities(opportunities),
+      };
+    }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     // Filter choices derive from every user in the authorized Salesforce scope,
     // not only owners who happen to have a locally saved Campaign Manager campaign.
@@ -548,16 +715,34 @@ export async function GET(request: NextRequest) {
       inProgress: callingCampaigns.reduce((sum, campaign) => sum + campaign.calling.inProgress, 0),
       notStarted: callingCampaigns.reduce((sum, campaign) => sum + campaign.calling.notStarted, 0),
     };
-    const teamMap = new Map<string, { team: string; campaigns: number; contacts: number; emailCampaigns: number; callingCampaigns: number }>();
+    const teamMap = new Map<string, {
+      team: string;
+      campaigns: number;
+      contacts: number;
+      emailCampaigns: number;
+      callingCampaigns: number;
+      opportunities: number;
+      openOpportunities: number;
+      closedWonOpportunities: number;
+      closedLostOpportunities: number;
+    }>();
     for (const teamName of teams.filter((name) => !requestedTeam || name === requestedTeam)) {
-      teamMap.set(teamName, { team: teamName, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0 });
+      teamMap.set(teamName, {
+        team: teamName, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0,
+        opportunities: 0, openOpportunities: 0, closedWonOpportunities: 0, closedLostOpportunities: 0,
+      });
     }
     for (const campaign of campaigns) {
       const current = teamMap.get(campaign.team) ?? {
         team: campaign.team, campaigns: 0, contacts: 0, emailCampaigns: 0, callingCampaigns: 0,
+        opportunities: 0, openOpportunities: 0, closedWonOpportunities: 0, closedLostOpportunities: 0,
       };
       current.campaigns += 1;
       current.contacts += campaign.contactCount;
+      current.opportunities += campaign.opportunitySummary.total;
+      current.openOpportunities += campaign.opportunitySummary.open;
+      current.closedWonOpportunities += campaign.opportunitySummary.closedWon;
+      current.closedLostOpportunities += campaign.opportunitySummary.closedLost;
       if (campaign.channel === "EMAIL") current.emailCampaigns += 1;
       else if (campaign.channel === "CALL") current.callingCampaigns += 1;
       teamMap.set(campaign.team, current);
@@ -597,6 +782,7 @@ export async function GET(request: NextRequest) {
         salesforceCampaignsAvailable: salesforceCampaignWarning === null,
         warning: salesforceCampaignWarning,
         accountRollupWarning,
+        opportunityWarning,
         userMetadataWarning,
       },
       summary: {
@@ -608,6 +794,10 @@ export async function GET(request: NextRequest) {
         otherCampaignCount: count(campaigns, (campaign) => campaign.channel === "OTHER"),
         totalContacts: campaigns.reduce((sum, campaign) => sum + campaign.contactCount, 0),
         campaignAccountAssociations: campaigns.reduce((sum, campaign) => sum + campaign.accountCount, 0),
+        totalOpportunities: campaigns.reduce((sum, campaign) => sum + campaign.opportunitySummary.total, 0),
+        openOpportunities: campaigns.reduce((sum, campaign) => sum + campaign.opportunitySummary.open, 0),
+        closedWonOpportunities: campaigns.reduce((sum, campaign) => sum + campaign.opportunitySummary.closedWon, 0),
+        closedLostOpportunities: campaigns.reduce((sum, campaign) => sum + campaign.opportunitySummary.closedLost, 0),
         salesforceResponses: campaigns.reduce((sum, campaign) => sum + campaign.salesforceMetrics.responses, 0),
         salesforceSent: campaigns.reduce((sum, campaign) => sum + campaign.salesforceMetrics.numberSent, 0),
         salesforceSyncedCampaigns: count(campaigns, (campaign) => campaign.source === "CAMPAIGN_MANAGER" && campaign.salesforceSyncStatus === "COMPLETED"),
@@ -627,9 +817,12 @@ export async function GET(request: NextRequest) {
         "Local Campaign Manager records are de-duplicated against their linked Salesforce Campaign ID.",
         "Salesforce recipients use Campaign.NumberOfContacts plus Campaign.NumberOfLeads; responses and sent counts use Salesforce Campaign summary fields.",
         "Account count is the number of distinct parent Accounts represented by campaign Contact Members; the same Account can count once per campaign.",
+        "Campaign opportunities include Salesforce Opportunities whose Primary Campaign Source is the Campaign or whose AccountId matches an Account associated with the Campaign. An Opportunity may appear under multiple campaigns when those campaigns share an Account.",
+        "Closed Won and Closed Lost classifications use Salesforce Opportunity IsClosed and IsWon flags, not text matching on custom StageName values.",
         "Email accepted/failed and call queue outcomes are tracked only for sends and calls executed through Campaign Manager. Salesforce-native campaigns do not inherit those local outcomes.",
         "Team names come from the Salesforce UserRole assigned to the campaign owner. Team and owner filters only narrow the authorized owner scope.",
         ...(accountRollupWarning ? ["Salesforce-native Account counts may be incomplete: " + accountRollupWarning] : []),
+        ...(opportunityWarning ? ["Opportunity reporting may be incomplete: " + opportunityWarning] : []),
         scope.level === "ADMIN"
           ? "Administrator reports include Salesforce Campaigns available to this user. Grant Campaign View All Records for organisation-wide campaign visibility."
           : scope.level === "MANAGER"
