@@ -659,6 +659,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Keep Account IDs server-side for distinct organisation/team KPI calculations.
+    // The same Account in several campaigns is counted once for this report scope.
+    const accountIdsByCampaignId = new Map(
+      rowsWithAccountIds.map((campaign) => [campaign.id, campaign.associatedAccountIds] as const),
+    );
+
     const allCampaignRows = rowsWithAccountIds.map((campaign) => {
       const candidates = new Map<string, OpportunityAssociationInput>();
       if (campaign.salesforceCampaignId) {
@@ -790,6 +796,7 @@ export async function GET(request: NextRequest) {
         callingCampaignCount: callingCampaigns.length,
         otherCampaignCount: count(campaigns, (campaign) => campaign.channel === "OTHER"),
         totalContacts: campaigns.reduce((sum, campaign) => sum + campaign.contactCount, 0),
+        accountsReachedOut: new Set(campaigns.flatMap((campaign) => accountIdsByCampaignId.get(campaign.id) ?? [])).size,
         campaignAccountAssociations: campaigns.reduce((sum, campaign) => sum + campaign.accountCount, 0),
         totalOpportunities: campaigns.reduce((sum, campaign) => sum + campaign.opportunitySummary.total, 0),
         openOpportunities: campaigns.reduce((sum, campaign) => sum + campaign.opportunitySummary.open, 0),
