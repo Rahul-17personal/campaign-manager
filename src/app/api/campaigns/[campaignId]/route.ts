@@ -140,9 +140,25 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
     }
 
     if (local?.salesforceCampaignId) {
-      // Delete Salesforce first. Keep the local copy if Salesforce rejects deletion.
-      await client.deleteRecord("Campaign", local.salesforceCampaignId);
-      salesforceDeleted = true;
+      // A prior attempt or a manual Salesforce action may already have deleted
+      // the remote record. Treat ENTITY_IS_DELETED as an idempotent success and
+      // finish removing the stale local Campaign Manager record.
+      let remoteWasAlreadyDeleted = false;
+      try {
+        await client.deleteRecord("Campaign", local.salesforceCampaignId);
+        salesforceDeleted = true;
+      } catch (deleteError) {
+        if (!(deleteError instanceof SalesforceApiError) || deleteError.code !== "ENTITY_IS_DELETED") {
+          throw deleteError;
+        }
+        salesforceDeleted = true;
+        remoteWasAlreadyDeleted = true;
+        log("info", "Salesforce Campaign was already deleted; continuing local cleanup", {
+          localCampaignId: local.id,
+          salesforceCampaignId: local.salesforceCampaignId,
+          salesforceUserId: auth.user.salesforceUserId,
+        });
+      }
 
       const deleted = await deleteLocalCampaign(
         local.id,
@@ -152,7 +168,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       );
       if (!deleted) {
         return NextResponse.json({
-          error: "Salesforce deleted the Campaign, but Campaign Manager could not remove its local copy. The remote deletion is complete; refresh and retry local cleanup.",
+          error: "The Salesforce Campaign is deleted, but Campaign Manager could not remove its local copy. Refresh and retry local cleanup.",
           salesforceDeleted: true,
         }, { status: 500 });
       }
@@ -160,7 +176,9 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
         deleted: true,
         salesforceDeleted: true,
         campaignName: deleted.name,
-        message: "Campaign deleted from Salesforce and Campaign Manager.",
+        message: remoteWasAlreadyDeleted
+          ? "The Salesforce Campaign was already deleted. Its stale Campaign Manager record has now been removed."
+          : "Campaign deleted from Salesforce and Campaign Manager.",
       });
     }
 
